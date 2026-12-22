@@ -109,24 +109,25 @@ class HomePage extends StatelessWidget {
     );
     if (delete != true) return;
     final undo = await library.delete(info);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(l.deleted),
-          duration: const Duration(seconds: 5),
-          persist: false,
-          action: SnackBarAction(
-            label: l.undo,
-            onPressed: () async {
-              await undo();
-              // 보내다 만 것이면 이어서 보낸다.
-              await mail.wake();
-            },
-          ),
+    if (!context.mounted) return mail.finishDelete(info);
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final bar = messenger.showSnackBar(
+      SnackBar(
+        content: Text(l.deleted),
+        duration: const Duration(seconds: 5),
+        persist: false,
+        action: SnackBarAction(
+          label: l.undo,
+          onPressed: () async {
+            await undo();
+            // 보내다 만 것이면 이어서 보낸다.
+            await mail.wake();
+          },
         ),
-      );
+      ),
+    );
+    await bar.closed;
+    await mail.finishDelete(info);
   }
 
   Future<void> _refresh(BuildContext context) async {

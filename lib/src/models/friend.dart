@@ -92,7 +92,7 @@ class InviteLink implements MemoryLink {
   static InviteLink? find(String text, Uri server) {
     final match = RegExp(
       '(?:${RegExp.escape(server.origin)}|memory:/)'
-      r'/i/([\w-]{22})#([\w-]{43})(?![\w-])',
+      r'/i/([\w-]{22})(?:\?[^\s#]*)?#([\w-]{43})(?![\w-])',
     ).firstMatch(text);
     if (match == null) return null;
     try {

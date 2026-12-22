@@ -90,10 +90,26 @@ class Links {
     if (_unused.remove(card.id) case final link? when open.contains(link.id)) {
       return link;
     }
-    final office = _friends.office;
     final package = await CardPackage.pack(card, _library.files.readIfExists);
     final key = _sodium.randombytes.buf(32);
     final invite = await _invite();
+    try {
+      return await _create(card, package, key, invite);
+    } on Object {
+      // 아무에게도 나가지 않은 초대다. 다음에 다시 쓰지 않으면 실패할 때마다 하나씩
+      // 없어져서, 그날은 QR도 만들지 못하게 된다.
+      if (invite != null) await _friends.setShared(invite, shared: false);
+      rethrow;
+    }
+  }
+
+  Future<CardLink> _create(
+    PhotoCard card,
+    Uint8List package,
+    Uint8List key,
+    Invite? invite,
+  ) async {
+    final office = _friends.office;
     final head = utf8.encode(
       jsonEncode({
         'v': _version,
@@ -157,17 +173,20 @@ class Links {
     await _library.refreshDeliveries();
   }
 
-  /// 지운 카드의 링크를 끝낸다. 되돌리기가 끝난 다음인 앱을 켤 때 한다.
-  Future<void> endOrphans() async {
+  /// 지운 카드의 링크를 끝낸다. 아직 되돌릴 수 있는 카드의 것은 둔다.
+  /// 다 끝냈으면 true.
+  Future<bool> endOrphans() async {
     for (final link in await _repository.orphanLinks()) {
+      if (_library.canUndo(link.cardId)) continue;
       try {
         if (link.expiresAt.isAfter(_now())) await end(link);
         await _repository.deleteLink(link.id);
       } on PostError catch (e) {
         debugPrint('link not ended: ${e.code}');
-        return; // 다음에 켤 때 다시 한다.
+        return false;
       }
     }
+    return true;
   }
 
   /// 이미 모음에 있거나 친구가 보낸 것이면 모음에 넣고 그 카드의 id를,

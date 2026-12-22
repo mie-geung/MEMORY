@@ -8,14 +8,17 @@ import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:memory/src/crypto/identity.dart';
 import 'package:memory/src/crypto/package.dart';
+import 'package:memory/src/data/file_store.dart';
 import 'package:memory/src/models/card_link.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/models/reaction.dart';
 import 'package:memory/src/net/post_office.dart';
+import 'package:memory/src/render/card_assets.dart';
 import 'package:memory/src/state/links.dart';
 
 import 'phones.dart';
+import 'support.dart';
 
 final _photo = img.encodeJpg(img.Image(width: 300, height: 400));
 final _png = img.encodePng(img.Image(width: 30, height: 20, numChannels: 4));
@@ -270,7 +273,7 @@ Future<void> main() async {
         await a.db.rawInsert(
           'INSERT INTO reactions '
           'SELECT ?, card_id, peer, mine, ref, at + ?, seen_at, state, '
-          'front, back FROM reactions LIMIT 1',
+          'front, back, pixels FROM reactions LIMIT 1',
           ['x$i', i],
         );
       }
@@ -278,6 +281,108 @@ Future<void> main() async {
       await a.mail.sync();
       expect(await a.db.query('reactions'), hasLength(Reaction.most));
       expect(await a.layers(sent), hasLength(Reaction.most));
+    });
+
+    test('붙인 사진이 모두 합해 너무 많으면 보내지도 받지도 않는다', () async {
+      final (a, b) = await _pair();
+      await a.throwTo([b], '원래');
+      await b.mail.sync();
+      final got = b.received.single;
+      final big = await solidPng(3000, 3000, const Color(0xFF336699));
+      await b.files.write('cutout_9.png', big);
+      Future<Reaction> draw() => b.draw(got, a, const [
+        StickerItem(
+          1,
+          file: 'cutout_9.png',
+          size: Size(120, 120),
+          center: Offset(200, 400),
+        ),
+      ]);
+      await b.mail.sendReaction(await draw());
+      await b.mail.flush();
+      await a.mail.sync();
+      for (final p in [a, b]) {
+        expect((await p.db.query('reactions')).single['pixels'], 9000000);
+      }
+      const most = {'pixels': Reaction.mostPixels};
+      await b.db.update('reactions', most);
+      final heavy = await draw();
+      await expectLater(b.mail.sendReaction(heavy), throwsA(isA<TooBig>()));
+      expect(b.library.reactionsOf(got.id).last.isDraft, isTrue);
+      await b.library.deleteReaction(heavy.id);
+      await b.react(got, a, '글은 보낼 수 있다');
+      await a.mail.sync();
+      expect(await a.db.query('reactions'), hasLength(2));
+
+      // 규칙을 지키지 않는 앱이 보내도 받지 않는다.
+      await b.db.update('reactions', {'pixels': 0});
+      await a.db.update('reactions', {'pixels': Reaction.mostPixels});
+      await b.mail.sendReaction(await draw());
+      await b.mail.flush();
+      await a.mail.sync();
+      expect(await a.db.query('reactions'), hasLength(2));
+      expect(await a.friends.sync(), isEmpty);
+    });
+
+    test('무거운 반응이 50개 쌓여도 펼친 그림은 정해 둔 크기를 넘지 않는다', () async {
+      final dir = await Directory('${world.path}/heavy').create();
+      final files = FileStore(dir);
+      final big = await solidPng(2000, 2000, const Color(0xFF336699));
+      final photo = await solidImage(1536, 2048, const Color(0xFF996633));
+      await files.write('photo_1.jpg', await encodeJpeg(photo, 80));
+      final now = DateTime.now();
+      final card = PhotoCard(
+        id: '1',
+        photo: 'photo_1.jpg',
+        createdAt: now,
+        updatedAt: now,
+      );
+      final all = <DrawnReaction>[];
+      for (var i = 0; i < Reaction.most; i++) {
+        await files.write('got_$i.png', big);
+        all.add((
+          info: Reaction(
+            id: '$i',
+            cardId: '1',
+            peer: 'p',
+            mine: false,
+            ref: 'r',
+            at: now,
+          ),
+          drawing: card.copyWith(
+            front: [
+              StickerItem(
+                1,
+                file: 'got_$i.png',
+                size: const Size(200, 200),
+                center: const Offset(200, 400),
+                scale: 2,
+              ),
+            ],
+          ),
+        ));
+      }
+      for (final ratio in [1.0, 3.0]) {
+        final assets = CardAssets(pixelRatio: ratio);
+        // 처음부터 차례로 넘겨 본다.
+        for (final i in [0, 1, 9, 24, 49]) {
+          expect(await assets.load(stackAt(card, all, i), files), isTrue);
+          expect(assets.pixels, lessThanOrEqualTo(assets.most));
+          for (var n = 0; n <= i; n++) {
+            expect(assets['got_$n.png'], isNotNull);
+          }
+        }
+        // 처음으로 돌아오면 쓰지 않는 것은 치운다.
+        await assets.load(card, files);
+        expect(assets.pixels, lessThanOrEqualTo(assets.most));
+        assets.dispose();
+        expect(assets.pixels, 0);
+      }
+      final assets = CardAssets();
+      await assets.load(stackAt(card, all, 0), files);
+      expect(assets['photo_1.jpg']!.width, 1536, reason: '보통 사진은 줄이지 않는다');
+      expect(assets['got_0.png']!.width, 1200, reason: '보이는 크기만큼 읽는다');
+      assets.dispose();
     });
 
     test('되돌리면 그리던 것으로 남고, 다시 던질 수 있다', () async {
@@ -411,7 +516,51 @@ Future<void> main() async {
       expect(a.friends.friends, isEmpty);
     });
 
-    test('사진을 지우면 다음에 켤 때 링크도 끝난다', () async {
+    test('링크를 만들지 못하면 초대를 다시 쓴다', () async {
+      final a = await newPhone('민지');
+      final card = await a.card('편지');
+      Future<int> invites() async =>
+          (await a.db.query('invites', columns: ['id'])).length;
+      for (final end in ['/v1/blobs', '/v1/links']) {
+        a.wire.refuse = {'POST $end': 'server_full'};
+        for (var i = 0; i < 22; i++) {
+          await expectLater(a.mail.links.create(card), refused('server_full'));
+        }
+        expect(await invites(), 1);
+      }
+      a.wire.refuse = {};
+      await a.mail.links.create(card);
+      expect(await invites(), 1, reason: '못 나간 초대가 이번에 나갔다');
+      await a.friends.invite();
+      expect(await invites(), 2, reason: '나간 초대는 QR로 또 보여 주지 않는다');
+    });
+
+    test('사진을 지우면 되돌릴 수 없게 된 때 링크도 끝난다', () async {
+      final a = await newPhone('민지'), b = await newPhone('준호');
+      final card = await a.card('편지');
+      final link = await a.mail.links.create(card);
+      final undo = await a.library.delete(card.info);
+      await a.mail.links.endOrphans();
+      expect((await b.mail.links.open(link)).guest, isNotNull);
+      await undo();
+      await a.mail.finishDelete(card.info);
+      expect((await b.mail.links.open(link)).guest, isNotNull);
+
+      await a.library.delete(card.info);
+      // 인터넷이 없으면 다음에 돌아왔을 때 끝낸다.
+      a.wire.offline = true;
+      await a.mail.finishDelete(card.info);
+      expect(await a.db.query('links'), hasLength(1));
+      a.wire.offline = false;
+      await a.mail.sync();
+      for (var i = 0; (await a.db.query('links')).isNotEmpty; i++) {
+        expect(i, lessThan(100));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await expectLater(b.mail.links.open(link), refused('ended'));
+    });
+
+    test('사진을 지우고 앱을 꺼도 다음에 켤 때 링크가 끝난다', () async {
       final a = await newPhone('민지'), b = await newPhone('준호');
       final card = await a.card('편지');
       final link = await a.mail.links.create(card);
@@ -432,6 +581,7 @@ Future<void> main() async {
         find('memory://l/${link.id}#${encodeId(link.key!)}').key,
         link.key,
       );
+      expect(find(url.replaceFirst('#', '?fbclid=a1-_%20&b=2#')).key, link.key);
       expect(CardLink.find('https://example.com/l/${link.id}', server), isNull);
       b.wire.sent.clear();
       for (final cut in [

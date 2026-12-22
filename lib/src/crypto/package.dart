@@ -26,7 +26,7 @@ abstract final class CardPackage {
   static const _maxList = 4 << 20;
   static const _maxDepth = 32;
   static const _maxSide = 4096;
-  static const _maxPixels = 40000000;
+  static const maxPixels = 40000000;
   static const _maxItems = 500;
   static const _maxPoints = 20000;
   static const _maxLetters = 1000;
@@ -292,6 +292,24 @@ abstract final class CardPackage {
     }
   }
 
+  /// 반응에 붙인 그림의 점을 모두 합한 수. 읽을 수 없는 것은 세지 않는다.
+  static Future<int> pixelsOf(
+    PhotoCard drawing,
+    Future<Uint8List?> Function(String file) read,
+  ) async {
+    var pixels = 0;
+    for (final name in {
+      for (final item in [...drawing.front, ...drawing.back])
+        if (item is StickerItem) item.file,
+    }) {
+      if (await read(name) case final bytes?) {
+        final (w, h) = imageSize(bytes);
+        pixels += w * h;
+      }
+    }
+    return pixels;
+  }
+
   static Future<void> _checkImages(
     List<Uint8List> files, {
     Exception broken = const TooBig(),
@@ -301,7 +319,7 @@ abstract final class CardPackage {
       final (w, h) = await _decodedSize(file);
       pixels += w * h;
       if (w < 1 || h < 1 || w > _maxSide || h > _maxSide) throw broken;
-      if (pixels > _maxPixels) throw broken;
+      if (pixels > maxPixels) throw broken;
     }
   }
 

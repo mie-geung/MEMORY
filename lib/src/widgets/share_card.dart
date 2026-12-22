@@ -11,7 +11,7 @@ import '../state/library.dart';
 import '../state/mail.dart';
 
 /// 앞면과 뒷면 그림, 7일 동안 열리는 링크를 다른 앱으로 보낸다.
-/// 공유 창을 그냥 닫았으면 false.
+/// 공유 창을 그냥 닫았거나, 링크를 만드는 사이 화면이 닫혔으면 false.
 Future<bool> shareCard(BuildContext context, CardInfo info) async {
   final l = AppLocalizations.of(context);
   final library = LibraryScope.read(context);
@@ -38,7 +38,13 @@ Future<bool> shareCard(BuildContext context, CardInfo info) async {
   } finally {
     assets.dispose();
   }
+  if (!context.mounted) return false;
   final link = await links.create(card);
+  // 그만두고 나간 사람에게 공유 창을 띄우지 않는다. 링크는 다음에 쓴다.
+  if (!context.mounted) {
+    links.keep(card, link);
+    return false;
+  }
   final result = await SharePlus.instance.share(
     ShareParams(
       files: pictures,

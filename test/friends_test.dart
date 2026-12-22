@@ -563,6 +563,7 @@ Future<void> main() async {
     for (final good in [
       'https://post.example/i/$id#$secret',
       '이거 눌러 줘 memory://i/$id#$secret 고마워',
+      'https://post.example/i/$id?fbclid=a_1-%20#$secret',
     ]) {
       expect(InviteLink.find(good, server)?.id, id, reason: good);
     }

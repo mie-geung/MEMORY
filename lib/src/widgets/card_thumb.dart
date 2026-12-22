@@ -55,8 +55,7 @@ class _CardThumbState extends State<CardThumb> {
   Future<void> _load() async {
     final run = ++_run;
     final library = LibraryScope.read(context);
-    final width = (canvasSize.width * MediaQuery.devicePixelRatioOf(context))
-        .round();
+    final ratio = MediaQuery.devicePixelRatioOf(context);
     final drawing = widget.drawing;
     if (drawing == null) {
       final file = library.files.file(widget.card.previewFile);
@@ -74,8 +73,8 @@ class _CardThumbState extends State<CardThumb> {
     }
     final card = drawing ?? await library.open(widget.card.id);
     if (card == null) return;
-    final assets = CardAssets();
-    await assets.load(card, library.files, width: width);
+    final assets = CardAssets(pixelRatio: ratio);
+    await assets.load(card, library.files);
     if (!mounted || run != _run) return assets.dispose();
     setState(() {
       _dropDrawing();

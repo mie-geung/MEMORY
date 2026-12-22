@@ -17,11 +17,12 @@ class CardLink implements MemoryLink {
       server.replace(path: '/l/$id', fragment: encodeId(key!));
 
   /// 복사한 글 속에 섞여 있어도 찾는다. 다른 서버의 링크이거나 없으면 null.
-  /// 뒤가 잘렸거나 글자가 더 붙었으면 열쇠 없이 준다.
+  /// 뒤가 잘렸거나 글자가 더 붙었으면 열쇠 없이 준다. 다른 앱이 # 앞에 붙인
+  /// ?fbclid=… 같은 것은 무시한다.
   static CardLink? find(String text, Uri server) {
     final match = RegExp(
       '(?:${RegExp.escape(server.origin)}|memory:/)'
-      r'/l/([\w-]*)(?:#([\w-]*))?',
+      r'/l/([\w-]*)(?:\?[^\s#]*)?(?:#([\w-]*))?',
     ).firstMatch(text);
     if (match == null) return null;
     final id = match[1]!;

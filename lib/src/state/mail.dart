@@ -80,6 +80,24 @@ class Mail extends ChangeNotifier {
   /// 서버 전체에 자리가 없다.
   static const serverFull = 'server_full';
 
+  /// 카드를 지우고 되돌리지 않았다. 그 카드의 링크도 바로 끝낸다.
+  Future<void> finishDelete(CardInfo card) async {
+    _library.finishDelete(card);
+    if (_friends.ready) await _endLinks();
+  }
+
+  Timer? _linkTimer;
+
+  /// 지운 카드의 링크를 끝낸다. 연결되지 않으면 앱을 쓰는 동안 1분마다 다시 해 본다.
+  Future<void> _endLinks() async {
+    var done = false;
+    await _quietly(() async => done = await links.endOrphans());
+    _linkTimer?.cancel();
+    _linkTimer = null;
+    if (done || _disposed) return;
+    _linkTimer = Timer(const Duration(minutes: 1), _endLinks);
+  }
+
   /// 앱 밖으로 보내고 여는 링크.
   late final links = Links(_library, _friends, _repository, _now);
 
@@ -124,11 +142,25 @@ class Mail extends ChangeNotifier {
     at: null,
   );
 
-  /// 그려서 적어 둔 반응을 던진다. 나머지는 [send]와 같다.
+  /// 그려서 적어 둔 반응을 던진다. 나머지는 [send]와 같다. 그 친구와 이 카드에 붙인
+  /// 사진이 모두 합해 너무 많아도 [TooBig].
   Future<String> sendReaction(
     Reaction reaction, {
     Duration after = Duration.zero,
   }) async {
+    final drawing = (await _repository.reaction(reaction.id))?.drawing;
+    if (drawing == null) throw const FormatException('Card is gone');
+    final pixels = await CardPackage.pixelsOf(
+      drawing,
+      _library.files.readIfExists,
+    );
+    final before = await _repository.reactionTotals(
+      reaction.cardId,
+      reaction.peer,
+    );
+    if (pixels > 0 && before.pixels + pixels > Reaction.mostPixels) {
+      throw const TooBig();
+    }
     final key = await _pack(reaction.cardId, reaction.id);
     // 상대의 시계가 조금 빨라도, 보고 그린 것보다 앞에 놓이지 않게 한다.
     var at = _friends.office.now();
@@ -143,7 +175,7 @@ class Mail extends ChangeNotifier {
       reaction.cardId,
       key,
       after,
-      (o) => _repository.addReaction(o, at),
+      (o) => _repository.addReaction(o, at, pixels),
     );
   }
 
@@ -259,9 +291,9 @@ class Mail extends ChangeNotifier {
   }
 
   /// 기다리지 않는 일. 저장소를 읽지 못해도 다음 기회에 다시 한다.
-  static Future<void> _quietly(Future<void> work) async {
+  static Future<void> _quietly(Future<void> Function() work) async {
     try {
-      await work;
+      await work();
     } on Exception catch (e) {
       debugPrint('mail failed: ${e.runtimeType}');
     }
@@ -277,7 +309,7 @@ class Mail extends ChangeNotifier {
     final wait = next.difference(_now());
     _timer = Timer(
       wait.isNegative ? Duration.zero : wait,
-      () => _quietly(pump()),
+      () => _quietly(pump),
     );
   }
 
@@ -411,15 +443,10 @@ class Mail extends ChangeNotifier {
   Future<void> sync() => _syncing();
   late final _syncing = OneAtATime(_sync);
 
-  bool _linksChecked = false;
-
   Future<void> _sync() async {
     if (!_friends.ready) return;
-    unawaited(_quietly(wake()));
-    if (!_linksChecked) {
-      _linksChecked = true;
-      unawaited(_quietly(links.endOrphans()));
-    }
+    unawaited(_quietly(wake));
+    unawaited(_endLinks());
     final arrived = <Arrival>[];
     try {
       for (final item in await _friends.sync()) {
@@ -507,8 +534,10 @@ class Mail extends ChangeNotifier {
       final cardId = await _repository.cardOf(ref, from.uid);
       reacted = _library.cards.where((c) => c.id == cardId).firstOrNull;
       if (reacted == null) throw const FormatException('Card is gone');
-      if (await _repository.countReactions(reacted.id, from.uid) >=
-          Reaction.most) {
+      final before = await _repository.reactionTotals(reacted.id, from.uid);
+      // 서로 동시에 던졌을 수 있어 하나만큼은 더 받는다.
+      if (before.count >= Reaction.most ||
+          before.pixels > Reaction.mostPixels) {
         throw const FormatException('Too many reactions');
       }
     }
@@ -567,7 +596,11 @@ class Mail extends ChangeNotifier {
         ref: ref,
         at: thrown.isAfter(latest) ? latest : thrown,
       );
-      await _repository.receiveReaction(reaction, card);
+      await _repository.receiveReaction(
+        reaction,
+        card,
+        await CardPackage.pixelsOf(card, (name) async => files[name]),
+      );
       await _library.refreshDeliveries();
       return (card: reacted, reaction: reaction);
     }
@@ -578,6 +611,7 @@ class Mail extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _linkTimer?.cancel();
     super.dispose();
   }
 }

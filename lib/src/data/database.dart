@@ -170,7 +170,8 @@ const _upgrades = [
       seen_at INTEGER,
       state   TEXT    CHECK (state IN ('waiting', 'sent', 'failed')),
       front   TEXT    NOT NULL,
-      back    TEXT    NOT NULL
+      back    TEXT    NOT NULL,
+      pixels  INTEGER NOT NULL DEFAULT 0
     )
     ''',
     'CREATE INDEX reactions_card ON reactions (card_id)',

@@ -162,8 +162,18 @@ class Library extends ChangeNotifier {
     }
   }
 
+  final _undoable = <String>{};
+
+  /// 지웠지만 아직 되돌릴 수 있는 카드인지.
+  bool canUndo(String cardId) => _undoable.contains(cardId);
+
+  /// 되돌리기가 화면에서 사라졌다.
+  void finishDelete(CardInfo card) => _undoable.remove(card.id);
+
   /// 되돌리는 함수를 준다. 사진 파일은 다음에 앱을 켤 때 지우므로 그때까지 돌아온다.
+  /// 더는 되돌리지 않으면 [finishDelete]를 부른다.
   Future<Future<void> Function()> delete(CardInfo card) async {
+    _undoable.add(card.id);
     final deleted = await _repository.delete(card.id);
     _cards = [
       for (final c in _cards)

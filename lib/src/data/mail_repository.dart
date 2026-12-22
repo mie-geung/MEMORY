@@ -88,11 +88,15 @@ class MailRepository {
       });
 
   /// 그리던 반응을 보낼 것에 넣는다. 카드나 반응이 그사이 지워졌으면 false.
-  Future<bool> addReaction(Outgoing o, DateTime at) =>
+  Future<bool> addReaction(Outgoing o, DateTime at, int pixels) =>
       _db.transaction((txn) async {
         final found = await txn.update(
           'reactions',
-          {'at': _ms(at), 'state': DeliveryState.waiting.name},
+          {
+            'at': _ms(at),
+            'state': DeliveryState.waiting.name,
+            'pixels': pixels,
+          },
           where: 'id = ? AND at IS NULL',
           whereArgs: [o.mid],
         );
@@ -142,17 +146,21 @@ class MailRepository {
     return rows.firstOrNull?['card_id'] as String?;
   }
 
-  Future<int> countReactions(String cardId, String peer) async =>
-      Sqflite.firstIntValue(
-        await _db.rawQuery(
-          'SELECT count(*) FROM reactions '
-          'WHERE card_id = ? AND peer = ? AND at IS NOT NULL',
-          [cardId, peer],
-        ),
-      )!;
+  /// 한 친구와 한 카드에서 주고받은 반응의 수와, 붙인 그림의 점을 합한 수.
+  Future<({int count, int pixels})> reactionTotals(
+    String cardId,
+    String peer,
+  ) async {
+    final row = (await _db.rawQuery(
+      'SELECT count(*) AS n, coalesce(sum(pixels), 0) AS p FROM reactions '
+      'WHERE card_id = ? AND peer = ? AND at IS NOT NULL',
+      [cardId, peer],
+    )).single;
+    return (count: row['n']! as int, pixels: row['p']! as int);
+  }
 
   /// 받은 반응과 '받은 적 있음'을 한 묶음으로 적는다.
-  Future<void> receiveReaction(Reaction r, PhotoCard drawing) =>
+  Future<void> receiveReaction(Reaction r, PhotoCard drawing, int pixels) =>
       _db.transaction((txn) async {
         await txn.insert('received', {
           'sender': r.peer,
@@ -160,11 +168,10 @@ class MailRepository {
           'at': _ms(DateTime.now()),
         });
         // 다른 친구가 같은 번호를 지어 보냈으면 먼저 온 것을 둔다.
-        await txn.insert(
-          'reactions',
-          r.toRow(drawing),
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
+        await txn.insert('reactions', {
+          ...r.toRow(drawing),
+          'pixels': pixels,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
         await txn.update(
           'friends',
           {'last_at': _ms(r.at!)},

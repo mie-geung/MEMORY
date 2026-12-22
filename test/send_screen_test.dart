@@ -41,6 +41,9 @@ class _Post {
   final links = <String, String>{};
   bool offline = false;
 
+  /// 끝날 때까지 링크를 만드는 요청에 답하지 않는다.
+  Completer<void>? gate;
+
   /// 새 꾸러미를 이 오류로 거절한다.
   String? full;
 
@@ -64,6 +67,7 @@ class _Post {
       case ('GET', 'blobs'):
         return http.Response.bytes(_blobs[rest.single]!, 200);
       case ('POST', 'links'):
+        await gate?.future;
         final id = encodeId(Uint8List(16)..[0] = ++_count);
         links[id] = (jsonDecode(r.body) as Map)['blob'] as String;
         final end = DateTime.now().add(const Duration(days: 7));
@@ -220,7 +224,45 @@ void main() {
     await tester.pump(time);
   }
 
+  /// 화면 밖에서 일어나는 일을 기다린다.
+  Future<void> until(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      // 되돌리는 5초가 지나가 버리지 않게 화면의 시간은 조금만 보낸다.
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// 닫힐 때까지 기다린다.
+  Future<void> closes(WidgetTester tester, Finder page) async {
+    await until(tester, () => page.evaluate().isEmpty);
+    expect(page, findsNothing);
+  }
+
+  /// 느린 컴퓨터에서는 [settle]이 끝나도 서버와의 일이 남아 있을 수 있다. 화면에
+  /// 나올 때까지 기다리고, 끝내 나오지 않으면 그때의 화면과 받은 것을 남긴다.
+  Future<void> shows(
+    WidgetTester tester,
+    Finder finder, {
+    String? reason,
+    bool many = false,
+  }) async {
+    await until(tester, () => finder.evaluate().isNotEmpty);
+    expect(
+      finder,
+      many ? findsWidgets : findsOneWidget,
+      reason: [
+        ?reason,
+        '화면의 글: ${[for (final t in tester.widgetList<RichText>(find.byType(RichText))) t.text.toPlainText()]}',
+        '받은 사진 ${me.library.received.length}장, 서버에 남은 것 ${post._inbox[me.uid]?.length ?? 0}개',
+      ].join('\n'),
+    );
+  }
+
   Future<void> tap(WidgetTester tester, String text) async {
+    await shows(tester, find.text(text), many: true);
     await tester.tap(find.text(text).last);
     await settle(tester);
   }
@@ -266,21 +308,22 @@ void main() {
     await tester.runAsync(() => me.card(draft: true));
     await show(tester);
     await tap(tester, '꾸미는 중');
-    expect(find.byType(EditorCanvas), findsOneWidget);
+    await shows(tester, find.byType(EditorCanvas));
     await tap(tester, '완료');
-    expect(find.text('누구에게 보낼까요'), findsOneWidget);
-    expect(find.text('민지 · 1명'), findsOneWidget, reason: '한 명뿐이면 골라 둔다');
+    await shows(tester, find.text('누구에게 보낼까요'));
+    await shows(tester, find.text('민지 · 1명'), reason: '한 명뿐이면 골라 둔다');
 
     await swipeUp(tester);
-    expect(find.byType(SendPage), findsNothing);
-    expect(find.text('사진을 보냈어요'), findsOneWidget);
-    expect(find.text('보내는 중'), findsOneWidget);
+    await closes(tester, find.byType(SendPage));
+    await shows(tester, find.text('사진을 보냈어요'));
+    await shows(tester, find.text('보내는 중'));
     expect(post.sent, isEmpty, reason: '되돌릴 수 있는 동안은 서버에 보내지 않는다');
 
     await skip(tester, 7);
     await settle(tester);
+    await until(tester, () => post.sent.length == 3);
     expect(post.sent, ['POST blobs', 'PUT blobs', 'POST messages']);
-    expect(find.text('민지에게'), findsOneWidget);
+    await shows(tester, find.text('민지에게'));
     await tester.runAsync(minji.mail.sync);
     expect(minji.library.received, hasLength(1));
   });
@@ -297,8 +340,8 @@ void main() {
     await settle(tester);
     expect(post.sent, isEmpty);
     expect(me.library.deliveriesOf(card.id), isEmpty);
-    expect(find.text('보내기'), findsOneWidget);
-    expect(find.text('꾸미기'), findsOneWidget);
+    await shows(tester, find.text('보내기'));
+    await shows(tester, find.text('꾸미기'));
   });
 
   testWidgets('저장된 사진을 꾸미다가 닫기, 완료, 뒤로 가기로 나온다', (tester) async {
@@ -315,13 +358,13 @@ void main() {
       },
     ]) {
       await tap(tester, '꾸미기');
-      expect(find.byType(EditorCanvas), findsOneWidget);
+      await shows(tester, find.byType(EditorCanvas));
       await tester.drag(find.byType(EditorCanvas), const Offset(60, 60));
       await settle(tester);
       await leave();
       expect(tester.takeException(), isNull);
-      expect(find.byType(EditorCanvas), findsNothing);
-      expect(find.byType(ViewerPage), findsOneWidget);
+      await closes(tester, find.byType(EditorCanvas));
+      await shows(tester, find.byType(ViewerPage));
     }
     // 꾸미는 도중 도착 화면이 위에 열려도 자기 화면만 닫는다.
     await tap(tester, '꾸미기');
@@ -336,8 +379,8 @@ void main() {
     closePage(editor.context, false);
     await settle(tester);
     expect(tester.takeException(), isNull);
-    expect(find.text('도착'), findsOneWidget);
-    expect(find.byType(EditorPage, skipOffstage: false), findsNothing);
+    await shows(tester, find.text('도착'));
+    await closes(tester, find.byType(EditorPage, skipOffstage: false));
   });
 
   testWidgets('받을 사람이 없으면 밀어도 보내지 않는다', (tester) async {
@@ -349,17 +392,17 @@ void main() {
     await tester.tap(find.byType(CardThumb).first);
     await settle(tester);
     await tap(tester, '보내기');
-    expect(find.text('보낼 친구를 골라 주세요'), findsOneWidget);
+    await shows(tester, find.text('보낼 친구를 골라 주세요'));
     await swipeUp(tester);
-    expect(find.byType(SendPage), findsOneWidget);
+    await shows(tester, find.byType(SendPage));
 
     await tap(tester, '준호');
     await tap(tester, '민지');
-    expect(find.textContaining('2명'), findsOneWidget);
+    await shows(tester, find.textContaining('2명'));
     await tap(tester, '준호');
-    expect(find.text('민지 · 1명'), findsOneWidget);
+    await shows(tester, find.text('민지 · 1명'));
     await tap(tester, '나중에 보내기');
-    expect(find.byType(ViewerPage), findsOneWidget);
+    await shows(tester, find.byType(ViewerPage));
     expect(post.sent, isEmpty);
   });
 
@@ -413,15 +456,15 @@ void main() {
     );
     expect(felt, isEmpty);
     await settle(tester);
-    expect(find.text('보냈어요'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^(민지, 준호|준호, 민지)$')), findsOneWidget);
+    await shows(tester, find.text('보냈어요'));
+    await shows(tester, find.textContaining(RegExp(r'^(민지, 준호|준호, 민지)$')));
     await settle(tester);
-    expect(find.byType(SendPage), findsNothing);
+    await closes(tester, find.byType(SendPage));
     expect(felt, ['HapticFeedbackType.mediumImpact']);
-    expect(find.text('되돌리기'), findsOneWidget);
+    await shows(tester, find.text('되돌리기'));
     await skip(tester, 8);
     await settle(tester);
-    expect(find.textContaining('에게 · '), findsOneWidget);
+    await shows(tester, find.textContaining('에게 · '));
   });
 
   testWidgets('끌다가 전화가 오거나, 아래로 내리면 보내지 않고 제자리로 온다', (tester) async {
@@ -451,7 +494,7 @@ void main() {
     await tester.fling(photo, const Offset(0, 300), 1500);
     await settle(tester);
     expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
-    expect(find.byType(SendPage), findsOneWidget);
+    await shows(tester, find.byType(SendPage));
     await skip(tester, 8);
     await settle(tester);
     expect(post.sent, isEmpty);
@@ -468,7 +511,7 @@ void main() {
     // Android의 뒤로 가기. 되돌릴 기회가 없어지지 않게 끝까지 간다.
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 50));
-    expect(find.byType(SendPage), findsOneWidget);
+    await shows(tester, find.byType(SendPage));
     for (final state in [
       AppLifecycleState.inactive,
       AppLifecycleState.hidden,
@@ -481,9 +524,9 @@ void main() {
       await settle(tester);
     }
     await settle(tester);
-    expect(find.byType(SendPage), findsNothing);
-    expect(find.textContaining('민지에게 · '), findsOneWidget);
-    expect(find.text('되돌리기'), findsOneWidget);
+    await closes(tester, find.byType(SendPage));
+    await shows(tester, find.textContaining('민지에게 · '));
+    await shows(tester, find.text('되돌리기'));
   });
 
   testWidgets('너무 커서 못 보내면 보냈다고 하지 않고 사진이 돌아온다', (tester) async {
@@ -501,10 +544,10 @@ void main() {
     await tap(tester, '보내기');
     final home = tester.getCenter(photo);
     await swipeUp(tester);
-    expect(find.textContaining('조금 지우고'), findsOneWidget);
+    await shows(tester, find.textContaining('조금 지우고'));
     expect(find.text('보냈어요'), findsNothing);
     expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
-    expect(find.byType(SendPage), findsOneWidget);
+    await shows(tester, find.byType(SendPage));
   });
 
   testWidgets("'동작 줄이기'에서는 날아가지 않고 서서히 바뀐다", (tester) async {
@@ -517,7 +560,7 @@ void main() {
     });
     await show(tester);
     await settle(tester);
-    expect(find.text('사진이 도착했어요'), findsOneWidget);
+    await shows(tester, find.text('사진이 도착했어요'));
     await tap(tester, '나중에');
     await tap(tester, '내 사진');
     await tester.tap(find.byType(CardThumb).first);
@@ -537,7 +580,7 @@ void main() {
     );
     await settle(tester);
     await settle(tester);
-    expect(find.byType(SendPage), findsNothing);
+    await closes(tester, find.byType(SendPage));
     await skip(tester, 8);
     await settle(tester);
   });
@@ -583,42 +626,44 @@ void main() {
     await skip(tester, 7);
     await settle(tester);
     await tap(tester, '닫기');
-    expect(find.text('연결되면 보내요'), findsOneWidget);
+    await shows(tester, find.text('연결되면 보내요'));
 
     post.offline = false;
     await skip(tester, 8);
     await settle(tester);
-    expect(me.library.deliveriesOf(card.id).single.state, DeliveryState.sent);
-    expect(find.text('민지에게'), findsOneWidget);
+    DeliveryState state() => me.library.deliveriesOf(card.id).single.state;
+    await until(tester, () => state() == DeliveryState.sent);
+    expect(state(), DeliveryState.sent);
+    await shows(tester, find.text('민지에게'));
   });
 
   testWidgets('자리가 없으면 까닭을 알려 주고, 카드는 남는다', (tester) async {
     post.full = Mail.storageFull;
     await tester.runAsync(() => me.throwTo(minji));
     await show(tester);
-    expect(find.text('자리가 나면 보내요'), findsOneWidget);
+    await shows(tester, find.text('자리가 나면 보내요'));
     await tester.tap(find.byType(CardThumb).first);
     await settle(tester);
-    expect(find.textContaining('친구가 받으면 이어서 보낼게요'), findsOneWidget);
+    await shows(tester, find.textContaining('친구가 받으면 이어서 보낼게요'));
     post.full = null;
     await skip(tester, 31);
     await settle(tester);
-    expect(find.textContaining('민지에게 · '), findsOneWidget);
+    await shows(tester, find.textContaining('민지에게 · '));
   });
 
   testWidgets('보내지 못한 사진은 작게 알리고, 다시 보낼 수 있다', (tester) async {
     post.refused.add(minji.uid);
     await tester.runAsync(() => me.throwTo(minji));
     await show(tester);
-    expect(find.text('보내지 못함'), findsOneWidget);
+    await shows(tester, find.text('보내지 못함'));
     await tester.tap(find.byType(CardThumb).first);
     await settle(tester);
-    expect(find.text('민지에게 보내지 못했어요'), findsOneWidget);
+    await shows(tester, find.text('민지에게 보내지 못했어요'));
     expect(find.text('꾸미기'), findsNothing, reason: '보낸 사진은 고치지 않는다');
     post.refused.clear();
     await tap(tester, '다시 보내기');
     await settle(tester);
-    expect(find.textContaining('민지에게 · '), findsOneWidget);
+    await shows(tester, find.textContaining('민지에게 · '));
   });
 
   testWidgets('사진이 오면 알리고, 열어 보면 새 사진 표시가 없어진다', (tester) async {
@@ -628,22 +673,22 @@ void main() {
     });
     await show(tester);
     await settle(tester);
-    expect(find.text('민지에게서'), findsOneWidget);
+    await shows(tester, find.text('민지에게서'));
     await tap(tester, '열어 보기');
-    expect(find.byType(ViewerPage), findsOneWidget);
-    expect(find.textContaining('민지 · '), findsOneWidget);
+    await shows(tester, find.byType(ViewerPage));
+    await shows(tester, find.textContaining('민지 · '));
     expect(find.text('보내기'), findsNothing);
     expect(find.text('꾸미기'), findsNothing);
     expect(me.library.received.first.isNew, isFalse);
     expect(me.library.received.last.isNew, isTrue);
     await tap(tester, '닫기');
-    expect(find.text('민지 · 방금'), findsOneWidget);
+    await shows(tester, find.text('민지 · 방금'));
     await tap(tester, '내 사진');
-    expect(find.bySemanticsLabel('받은 사진, 새 사진'), findsOneWidget);
+    await shows(tester, find.bySemanticsLabel('받은 사진, 새 사진'));
     // 끊은 친구가 보낸 사진에도 이름은 남는다.
     await tester.runAsync(() => me.friends.unfriend(me.friends.friends.single));
     await tap(tester, '받은 사진');
-    expect(find.text('민지 · 방금'), findsOneWidget);
+    await shows(tester, find.text('민지 · 방금'));
   });
 
   group('알림', () {
@@ -694,7 +739,7 @@ void main() {
       expect(find.text('알림 받기'), findsNothing, reason: '친구가 없으면 묻지 않는다');
       await tester.runAsync(() => me.knows(minji, '민지'));
       await settle(tester);
-      expect(find.text('친구가 사진을 보냈어요'), findsOneWidget);
+      await shows(tester, find.text('친구가 사진을 보냈어요'));
       await tap(tester, '알림 받기');
       expect(find.text('알림 받기'), findsNothing);
       expect(calls, ['start', 'ask']);
@@ -731,7 +776,7 @@ void main() {
       await show(tester);
       await tester.runAsync(() => minji.throwTo(me));
       await phoneSays(tester, 'arrived');
-      expect(find.byType(ArrivedPage), findsOneWidget);
+      await shows(tester, find.byType(ArrivedPage));
     });
 
     testWidgets('알림을 누르면 꾸미는 중이어도 도착 화면이 열린다', (tester) async {
@@ -741,13 +786,13 @@ void main() {
       await tap(tester, '꾸미는 중');
       await tester.runAsync(() => minji.throwTo(me));
       expect(await phoneSays(tester, 'opened'), isTrue);
-      expect(find.byType(ArrivedPage), findsOneWidget);
+      await shows(tester, find.byType(ArrivedPage));
       await tap(tester, '나중에');
-      expect(find.byType(EditorCanvas), findsOneWidget);
+      await shows(tester, find.byType(EditorCanvas));
       // 다음에 온 것은 다시 방해하지 않는다.
       await tester.runAsync(() => minji.throwTo(me));
       await phoneSays(tester, 'arrived');
-      expect(find.byType(ArrivedPage), findsNothing);
+      await closes(tester, find.byType(ArrivedPage));
     });
 
     for (final (name, landed) in [('날아가는', false), ("'보냈어요'가 보이는", true)]) {
@@ -772,19 +817,21 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 20));
         }
-        expect(find.byType(SendPage), findsOneWidget);
+        await shows(tester, find.byType(SendPage));
         await phoneSays(tester, 'opened');
         await settle(tester);
-        expect(find.byType(ArrivedPage), findsOneWidget);
+        await shows(tester, find.byType(ArrivedPage));
         if (landed) {
           // 다 날아간 뒤였으면 도착 화면 아래에서 스스로 닫히고, 되돌리기가 보인다.
-          expect(find.byType(SendPage, skipOffstage: false), findsNothing);
+          await closes(tester, find.byType(SendPage, skipOffstage: false));
           await tap(tester, '되돌리기');
         }
+        // 열리는 중에는 눌리지 않는다.
+        await settle(tester);
         await tap(tester, '나중에');
         await settle(tester);
-        expect(find.byType(SendPage), findsNothing);
-        expect(find.byType(ViewerPage), findsOneWidget);
+        await closes(tester, find.byType(SendPage));
+        await shows(tester, find.byType(ViewerPage));
         await skip(tester, 8);
         await settle(tester);
         expect(
@@ -799,7 +846,7 @@ void main() {
       await tester.runAsync(() => minji.throwTo(me));
       await show(tester);
       await settle(tester);
-      expect(find.byType(ArrivedPage), findsOneWidget);
+      await shows(tester, find.byType(ArrivedPage));
     });
   });
 
@@ -837,29 +884,29 @@ void main() {
     testWidgets('받은 사진에 덧그려 그 친구에게만 던지고, 답이 오면 차례로 본다', (tester) async {
       await receive(tester);
       await tap(tester, '반응');
-      expect(find.byType(EditorPage), findsOneWidget);
+      await shows(tester, find.byType(EditorPage));
       await scribble(tester);
       await tap(tester, '완료');
-      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+      await shows(tester, find.text('민지에게 반응 보내기'));
       expect(find.text('다른 앱'), findsNothing);
       await swipeUp(tester);
-      expect(find.text('반응을 보냈어요'), findsOneWidget);
-      expect(find.byType(ViewerPage), findsOneWidget);
-      expect(find.bySemanticsLabel('반응 1개 가운데 1번째'), findsOneWidget);
+      await shows(tester, find.text('반응을 보냈어요'));
+      await shows(tester, find.byType(ViewerPage));
+      await shows(tester, find.bySemanticsLabel('반응 1개 가운데 1번째'));
 
       await skip(tester, 7);
       await settle(tester);
-      expect(find.textContaining('민지에게 보낸 반응'), findsOneWidget);
+      await shows(tester, find.textContaining('민지에게 보낸 반응'));
       await answer(tester);
       await settle(tester);
       // 보던 것은 그대로 두고 점만 는다.
-      expect(find.bySemanticsLabel('반응 2개 가운데 1번째'), findsOneWidget);
+      await shows(tester, find.bySemanticsLabel('반응 2개 가운데 1번째'));
       await tester.tap(find.bySemanticsLabel('반응 2개 가운데 1번째'));
       await settle(tester);
-      expect(find.textContaining('민지의 반응'), findsOneWidget);
+      await shows(tester, find.textContaining('민지의 반응'));
       await tester.tap(find.bySemanticsLabel('반응 2개 가운데 2번째'));
       await settle(tester);
-      expect(find.bySemanticsLabel(RegExp('반응 2개. 누르면')), findsOneWidget);
+      await shows(tester, find.bySemanticsLabel(RegExp('반응 2개. 누르면')));
       expect(
         me.library
             .reactionsOf(me.library.received.single.id)
@@ -874,18 +921,18 @@ void main() {
       final id = me.library.received.single.id;
       await tap(tester, '반응');
       await tap(tester, '완료');
-      expect(find.byType(SendPage), findsNothing);
+      await closes(tester, find.byType(SendPage));
       expect(me.library.reactionsOf(id), isEmpty);
 
       await tap(tester, '반응');
       await scribble(tester);
       await tap(tester, '닫기');
       expect(me.library.reactionsOf(id).single.isDraft, isTrue);
-      expect(find.byType(ViewerPage), findsOneWidget);
+      await shows(tester, find.byType(ViewerPage));
       // 이어서 그린다.
       await tap(tester, '반응');
       await tap(tester, '완료');
-      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+      await shows(tester, find.text('민지에게 반응 보내기'));
       await tap(tester, '닫기');
       expect(me.library.reactionsOf(id).single.isDraft, isTrue);
     });
@@ -898,10 +945,10 @@ void main() {
       await swipeUp(tester);
       await tap(tester, '되돌리기');
       expect(find.bySemanticsLabel(RegExp('반응 1개')), findsNothing);
-      expect(find.textContaining('민지 ·'), findsOneWidget);
+      await shows(tester, find.textContaining('민지 ·'));
       await tap(tester, '반응');
       await tap(tester, '완료');
-      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+      await shows(tester, find.text('민지에게 반응 보내기'));
     });
 
     testWidgets('내 사진에 온 반응은 도착 화면으로 알리고, 열면 새것부터 보인다', (tester) async {
@@ -915,13 +962,13 @@ void main() {
       await settle(tester);
       await answer(tester);
       await settle(tester);
-      expect(find.text('반응이 도착했어요'), findsOneWidget);
+      await shows(tester, find.text('반응이 도착했어요'));
       await tap(tester, '나중에');
       expect(find.bySemanticsLabel(RegExp('새 반응')), findsWidgets);
       await tester.tap(find.byType(CardThumb).first);
       await settle(tester);
-      expect(find.bySemanticsLabel('반응 2개 가운데 2번째'), findsOneWidget);
-      expect(find.textContaining('민지의 반응'), findsOneWidget);
+      await shows(tester, find.bySemanticsLabel('반응 2개 가운데 2번째'));
+      await shows(tester, find.textContaining('민지의 반응'));
       await tap(tester, '닫기');
       expect(find.bySemanticsLabel(RegExp('새 반응')), findsNothing);
     });
@@ -961,20 +1008,26 @@ void main() {
       await tap(tester, '보내기');
       await tap(tester, '다른 앱');
       await settle(tester);
+      await until(tester, () => shared.isNotEmpty);
       expect(shared, hasLength(1));
       expect(shared.single['paths'], hasLength(1), reason: '뒷면이 비어 있다');
       expect(shared.single['text'], contains('/l/${post.links.keys.single}#'));
-      expect(find.byType(SendPage), findsNothing);
-      expect(find.textContaining('7일 동안 열려요'), findsOneWidget);
+      await closes(tester, find.byType(SendPage));
+      await shows(tester, find.textContaining('7일 동안 열려요'));
       expect(find.text('꾸미기'), findsNothing, reason: '이미 보낸 사진이다');
 
-      await skip(tester, 5); // 알림이 버튼을 가린다.
-      await settle(tester);
+      // 알림이 버튼을 가린다.
+      for (var i = 0; i < 5; i++) {
+        await skip(tester, 5);
+        await settle(tester);
+      }
+      await closes(tester, find.byType(SnackBar));
       await tap(tester, '링크 끝내기');
-      expect(find.text('링크를 끝낼까요?'), findsOneWidget);
+      await shows(tester, find.text('링크를 끝낼까요?'));
       await tap(tester, '링크 끝내기');
+      await until(tester, () => post.links.isEmpty);
       expect(post.links, isEmpty);
-      expect(find.text('링크를 끝냈어요'), findsOneWidget);
+      await shows(tester, find.text('링크를 끝냈어요'));
       expect(find.text('링크 끝내기'), findsNothing);
     });
 
@@ -985,13 +1038,38 @@ void main() {
       await tap(tester, '다른 앱');
       await settle(tester);
       expect(shared, isEmpty);
-      expect(find.byType(SnackBar), findsOneWidget);
+      await shows(tester, find.byType(SnackBar));
       post.offline = false;
       result = '';
       await tap(tester, '다른 앱');
       await settle(tester);
+      await until(tester, () => shared.isNotEmpty);
       expect(shared, hasLength(1));
-      expect(find.byType(SendPage), findsOneWidget);
+      await shows(tester, find.byType(SendPage));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('링크를 만드는 사이에 닫으면 공유 창이 뜨지 않는다', (tester) async {
+      await openMine(tester);
+      await tap(tester, '보내기');
+      final gate = post.gate = Completer<void>();
+      await tap(tester, '다른 앱');
+      await until(tester, () => post.sent.contains('POST links'));
+      await tap(tester, '나중에 보내기');
+      await closes(tester, find.byType(SendPage));
+      gate.complete();
+      post.gate = null;
+      await until(tester, () => post.links.isNotEmpty);
+      await settle(tester);
+      expect(post.links, hasLength(1));
+      expect(shared, isEmpty);
+      // 만든 링크는 다음에 쓴다.
+      await tap(tester, '보내기');
+      await tap(tester, '다른 앱');
+      await until(tester, () => shared.isNotEmpty);
+      await until(tester, () => shared.isNotEmpty);
+      expect(shared, hasLength(1));
+      expect(post.links, hasLength(1));
       expect(tester.takeException(), isNull);
     });
 
@@ -1005,8 +1083,8 @@ void main() {
       await show(tester, links: links.stream);
       links.add(link.on(me.friends.server));
       await settle(tester);
-      expect(find.text('junho님이 보낸 사진'), findsOneWidget);
-      expect(find.text('친구 되기'), findsOneWidget);
+      await shows(tester, find.text('junho님이 보낸 사진'));
+      await shows(tester, find.text('친구 되기'));
       expect(find.text('반응'), findsNothing);
       expect(find.text('꾸미기'), findsNothing);
       expect(find.text('보내기'), findsNothing);
@@ -1018,11 +1096,11 @@ void main() {
       post.links.clear();
       links.add(link.on(me.friends.server));
       await settle(tester);
-      expect(find.text('끝난 링크예요'), findsOneWidget);
+      await shows(tester, find.text('끝난 링크예요'));
       await tap(tester, '닫기');
       links.add(Uri.parse('memory://l/${link.id}#abc'));
       await settle(tester);
-      expect(find.text('열 수 없는 링크예요'), findsOneWidget);
+      await shows(tester, find.text('열 수 없는 링크예요'));
     });
   });
 
@@ -1035,10 +1113,10 @@ void main() {
       await me.mail.sync();
     });
     await settle(tester);
-    expect(find.byType(EditorCanvas), findsOneWidget);
+    await shows(tester, find.byType(EditorCanvas));
     expect(find.text('사진이 도착했어요'), findsNothing);
     await tap(tester, '닫기');
-    expect(find.bySemanticsLabel('받은 사진, 새 사진'), findsOneWidget);
+    await shows(tester, find.bySemanticsLabel('받은 사진, 새 사진'));
   });
 
   testWidgets('친구가 없으면 초대하게 하고, 사진은 남는다', (tester) async {
@@ -1050,7 +1128,7 @@ void main() {
     await tester.tap(find.byType(CardThumb).first);
     await settle(tester);
     await tap(tester, '보내기');
-    expect(find.text('아직 친구가 없어요'), findsOneWidget);
+    await shows(tester, find.text('아직 친구가 없어요'));
     await tap(tester, '나중에 보내기');
     expect(me.library.mine, hasLength(1));
   });
@@ -1068,7 +1146,7 @@ void main() {
         await me.card();
       });
       await show(tester, locale: locale, size: const Size(320, 568), ratio: 1);
-      expect(find.textContaining(ko ? '2장' : '2 photos'), findsOneWidget);
+      await shows(tester, find.textContaining(ko ? '2장' : '2 photos'));
       await tap(tester, ko ? '나중에' : 'Not now');
       await tap(tester, ko ? '내 사진' : 'Mine');
       await tester.tap(find.byType(CardThumb).first);
@@ -1119,7 +1197,7 @@ void main() {
       await tap(tester, ko ? '내 사진' : 'Mine');
       await tester.tap(find.byType(CardThumb).first);
       await settle(tester);
-      expect(find.text(ko ? '링크 끝내기' : 'End link'), findsOneWidget);
+      await shows(tester, find.text(ko ? '링크 끝내기' : 'End link'));
       expect(tester.takeException(), isNull);
       await tap(tester, ko ? '반응' : 'React');
       expect(find.byType(EditorPage), findsNothing, reason: '50개를 다 썼다');

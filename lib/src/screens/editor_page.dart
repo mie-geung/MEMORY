@@ -88,8 +88,8 @@ class _EditorPageState extends State<EditorPage>
   }
 
   Future<void> _loadAssets() async {
-    await _assets.load(_c.card, _library.files);
-    if (mounted) setState(() => _version++);
+    final loaded = await _assets.load(_c.card, _library.files, editing: true);
+    if (mounted && loaded) setState(() => _version++);
   }
 
   void _changed() {

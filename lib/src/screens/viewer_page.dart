@@ -288,11 +288,10 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
       );
       _dropSnapshots();
     });
-    final behind = _startsBehind;
-    if (behind != (_side == CardSide.back)) {
+    // 넘기는 동안 붙인 사진을 읽고, 다 읽으면 그려지기 시작한다.
+    _load();
+    if (_startsBehind != (_side == CardSide.back)) {
       _settle(_turn.value.roundToDouble() + 1);
-    } else {
-      _play();
     }
   }
 
@@ -407,13 +406,11 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
     }
   }
 
+  /// 지금 보는 것과 그 아래 깔린 것만 읽는다.
   Future<void> _load() async {
+    _loaded = false;
     final files = LibraryScope.read(context).files;
-    await Future.wait([
-      _assets.load(widget.card, files),
-      for (final r in widget.reactions) _assets.load(r.drawing, files),
-    ]);
-    if (!mounted) return;
+    if (!await _assets.load(_shown, files) || !mounted) return;
     _dropSnapshots();
     setState(() {
       _version++;
