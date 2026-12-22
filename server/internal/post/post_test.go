@@ -47,8 +47,11 @@ func (o *office) logged() string {
 	return o.log.String()
 }
 
-func (o *office) Notify(_ context.Context, _, token string) error {
-	o.pushed <- token
+func (o *office) Notify(_ context.Context, _, token string, news News) error {
+	o.pushed <- string(news) + " " + token
+	if strings.HasPrefix(token, "dead") {
+		return ErrGone
+	}
 	return nil
 }
 
@@ -443,14 +446,32 @@ func TestPush(t *testing.T) {
 		b.refuse(400, "bad_request", "PUT", "/v1/push-token", bad)
 	}
 	b.want(204, "PUT", "/v1/push-token", map[string]string{"platform": "ios", "token": token})
-	a.send(newID(), "", b)
-	select {
-	case got := <-o.pushed:
-		if got != token {
-			t.Error("wrong token")
+	pushed := func(want string) {
+		t.Helper()
+		select {
+		case got := <-o.pushed:
+			if got != want {
+				t.Errorf("pushed %s", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no push")
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("no push")
+	}
+	a.send(newID(), "", b)
+	pushed("PUSH_PHOTO " + token)
+	c := o.phone()
+	c.want(204, "POST", "/v1/invites/"+b.invite()+"/accept", sealedBody{[]byte("x")})
+	pushed("PUSH_FRIEND " + token)
+	// 앱을 지운 휴대폰에는 다시 보내지 않는다.
+	dead := "dead" + token
+	c.want(204, "PUT", "/v1/push-token", map[string]string{"platform": "ios", "token": dead})
+	b.send(newID(), "", c)
+	pushed("PUSH_PHOTO " + dead)
+	for i := 0; o.count("SELECT count(*) FROM push_tokens") != 1; i++ {
+		if i > 100 {
+			t.Fatal("dead token was kept")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	// 같은 휴대폰이 새 이름표를 쓰면 옛 이름표로는 알리지 않는다.
 	a.want(204, "PUT", "/v1/push-token", map[string]string{"platform": "ios", "token": token})

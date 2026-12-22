@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:flutter/widgets.dart' show UniqueKey;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,6 +17,7 @@ import 'package:memory/src/data/friend_repository.dart';
 import 'package:memory/src/data/mail_repository.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/models/photo_card.dart';
+import 'package:memory/src/screens/arrived_page.dart';
 import 'package:memory/src/screens/send_page.dart';
 import 'package:memory/src/screens/viewer_page.dart';
 import 'package:memory/src/state/friends.dart';
@@ -230,6 +230,8 @@ void main() {
   Future<void> swipeUp(WidgetTester tester) async {
     await tester.fling(photo, const Offset(0, -300), 1500);
     await settle(tester);
+    // 날아가고 '보냈어요'가 보이는 시간.
+    await settle(tester);
   }
 
   testWidgets('다 꾸미면 이어서 위로 밀어 보낸다. 5초 뒤에 떠난다', (tester) async {
@@ -247,7 +249,7 @@ void main() {
     expect(find.text('보내는 중'), findsOneWidget);
     expect(post.sent, isEmpty, reason: '되돌릴 수 있는 동안은 서버에 보내지 않는다');
 
-    await skip(tester, 5);
+    await skip(tester, 7);
     await settle(tester);
     expect(post.sent, ['POST blobs', 'PUT blobs', 'POST messages']);
     expect(find.text('민지에게'), findsOneWidget);
@@ -263,7 +265,7 @@ void main() {
     await tap(tester, '보내기');
     await swipeUp(tester);
     await tap(tester, '되돌리기');
-    await skip(tester, 6);
+    await skip(tester, 8);
     await settle(tester);
     expect(post.sent, isEmpty);
     expect(me.library.deliveriesOf(card.id), isEmpty);
@@ -294,6 +296,210 @@ void main() {
     expect(post.sent, isEmpty);
   });
 
+  testWidgets('사진은 손을 따라 기울고, 고른 친구 얼굴로 나뉘어 들어간다', (tester) async {
+    await tester.runAsync(() async {
+      await me.knows(junho, '준호');
+      await me.card();
+    });
+    final felt = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+        return null;
+      },
+    );
+    await show(tester);
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    await tap(tester, '보내기');
+    await tap(tester, '준호');
+    await tap(tester, '민지');
+    felt.clear();
+
+    final from = tester.getCenter(photo);
+    final hand = await tester.startGesture(from);
+    await hand.moveBy(const Offset(10, -60));
+    await hand.moveBy(const Offset(30, -200));
+    await tester.pump();
+    final pulled = tester.getCenter(photo);
+    expect(pulled.dy, lessThan(from.dy - 180));
+    expect(pulled.dx, greaterThan(from.dx));
+    final corner = tester.getTopLeft(photo) - pulled;
+    expect(corner.dx.abs(), isNot(closeTo(tester.getSize(photo).width / 2, 1)));
+    await hand.up();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final flight = find.byWidgetPredicate(
+      (w) => w is CustomPaint && '${w.painter.runtimeType}' == '_FlightPainter',
+    );
+    expect(flight, paints..drawImageRect());
+    await tester.pump(const Duration(milliseconds: 300));
+    // 나뉜 사진은 두 장이고, 진동은 아직이다.
+    expect(
+      flight,
+      paints
+        ..drawImageRect()
+        ..drawImageRect(),
+    );
+    expect(felt, isEmpty);
+    await settle(tester);
+    expect(find.text('보냈어요'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^(민지, 준호|준호, 민지)$')), findsOneWidget);
+    await settle(tester);
+    expect(find.byType(SendPage), findsNothing);
+    expect(felt, ['HapticFeedbackType.mediumImpact']);
+    expect(find.text('되돌리기'), findsOneWidget);
+    await skip(tester, 8);
+    await settle(tester);
+    expect(find.textContaining('에게 · '), findsOneWidget);
+  });
+
+  testWidgets('끌다가 전화가 오거나, 아래로 내리면 보내지 않고 제자리로 온다', (tester) async {
+    await tester.runAsync(me.card);
+    await show(tester);
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    await tap(tester, '보내기');
+    final home = tester.getCenter(photo);
+    // 전화가 오거나 화면이 꺼지면 iPhone이 손가락을 거두어 간다.
+    final hand = await tester.startGesture(home);
+    await hand.moveBy(const Offset(0, -60));
+    await hand.moveBy(const Offset(0, -300));
+    await hand.cancel();
+    await settle(tester);
+    expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
+    // 두 손가락이 닿았다가 하나씩 떨어진다.
+    final one = await tester.startGesture(home);
+    await one.moveBy(const Offset(0, -60));
+    final two = await tester.startGesture(home + const Offset(60, 0));
+    await two.moveBy(const Offset(0, 40));
+    await one.moveBy(const Offset(0, 30));
+    await one.up();
+    await two.up();
+    await settle(tester);
+    expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
+    await tester.fling(photo, const Offset(0, 300), 1500);
+    await settle(tester);
+    expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
+    expect(find.byType(SendPage), findsOneWidget);
+    await skip(tester, 8);
+    await settle(tester);
+    expect(post.sent, isEmpty);
+  });
+
+  testWidgets('던지는 도중 화면이 꺼져도 돌아오면 끝까지 간다', (tester) async {
+    await tester.runAsync(me.card);
+    await show(tester);
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    await tap(tester, '보내기');
+    await tester.fling(photo, const Offset(0, -300), 1500);
+    await tester.pump(const Duration(milliseconds: 100));
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+      await settle(tester);
+    }
+    await settle(tester);
+    expect(find.byType(SendPage), findsNothing);
+    expect(find.textContaining('민지에게 · '), findsOneWidget);
+  });
+
+  testWidgets('너무 커서 못 보내면 보냈다고 하지 않고 사진이 돌아온다', (tester) async {
+    await tester.runAsync(() async {
+      final info = await me.card();
+      final huge = File('${me.dir.path}/photo_${info.id}.jpg');
+      await huge.writeAsBytes([
+        ...await huge.readAsBytes(),
+        ...Uint8List(13 << 20),
+      ]);
+    });
+    await show(tester);
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    await tap(tester, '보내기');
+    final home = tester.getCenter(photo);
+    await swipeUp(tester);
+    expect(find.textContaining('조금 지우고'), findsOneWidget);
+    expect(find.text('보냈어요'), findsNothing);
+    expect(tester.getCenter(photo), offsetMoreOrLessEquals(home));
+    expect(find.byType(SendPage), findsOneWidget);
+  });
+
+  testWidgets("'동작 줄이기'에서는 날아가지 않고 서서히 바뀐다", (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.runAsync(() async {
+      await minji.throwTo(me);
+      await me.card();
+    });
+    await show(tester);
+    await settle(tester);
+    expect(find.text('사진이 도착했어요'), findsOneWidget);
+    await tap(tester, '나중에');
+    await tap(tester, '내 사진');
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    await tap(tester, '보내기');
+    final before = tester.getCenter(photo);
+    await tester.fling(photo, const Offset(0, -70), 1500);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getCenter(photo).dy, closeTo(before.dy, 75));
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is CustomPaint && '${w.painter.runtimeType}' == '_FlightPainter',
+      ),
+      findsNothing,
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(find.byType(SendPage), findsNothing);
+    await skip(tester, 8);
+    await settle(tester);
+  });
+
+  testWidgets('도착한 사진은 화면 위에서 내려와 제자리에 놓인다', (tester) async {
+    await tester.runAsync(() => minji.throwTo(me));
+    await show(tester);
+    final card = find.descendant(
+      of: find.byType(ArrivedPage),
+      matching: find.byType(CardThumb),
+    );
+    // 다 놓인 자리를 먼저 본다.
+    await settle(tester);
+    await settle(tester);
+    final rest = tester.getCenter(card);
+    await tap(tester, '나중에');
+    await tester.runAsync(() => minji.throwTo(me));
+    await tester.runAsync(me.mail.sync);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(tester.getBottomRight(card).dy, lessThan(0), reason: '화면 밖에서 온다');
+    await tester.pump(const Duration(milliseconds: 260));
+    var last = tester.getCenter(card).dy;
+    for (var ms = 0; ms < 700; ms += 20) {
+      await tester.pump(const Duration(milliseconds: 20));
+      final now = tester.getCenter(card).dy;
+      expect(now, greaterThanOrEqualTo(last - .01), reason: '되돌아가지 않는다');
+      last = now;
+    }
+    await settle(tester);
+    expect(tester.getCenter(card), offsetMoreOrLessEquals(rest, epsilon: .5));
+  });
+
   testWidgets('인터넷이 없으면 기다린다고 알리고, 이어지면 보낸다', (tester) async {
     final card = (await tester.runAsync(me.card))!;
     post.offline = true;
@@ -302,13 +508,13 @@ void main() {
     await settle(tester);
     await tap(tester, '보내기');
     await swipeUp(tester);
-    await skip(tester, 5);
+    await skip(tester, 7);
     await settle(tester);
     await tap(tester, '닫기');
     expect(find.text('연결되면 보내요'), findsOneWidget);
 
     post.offline = false;
-    await skip(tester, 6);
+    await skip(tester, 8);
     await settle(tester);
     expect(me.library.deliveriesOf(card.id).single.state, DeliveryState.sent);
     expect(find.text('민지에게'), findsOneWidget);
@@ -366,6 +572,119 @@ void main() {
     await tester.runAsync(() => me.friends.unfriend(me.friends.friends.single));
     await tap(tester, '받은 사진');
     expect(find.text('민지 · 방금'), findsOneWidget);
+  });
+
+  group('알림', () {
+    const channel = MethodChannel('memory/push');
+    final calls = <String>[];
+    late Map<String, bool> start;
+
+    /// iPhone이 앱에 말을 건다.
+    Future<Object?> phoneSays(
+      WidgetTester tester,
+      String method, [
+      Object? arguments,
+    ]) async {
+      Object? answer;
+      await tester.runAsync(() async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(MethodCall(method, arguments)),
+          (data) => answer = channel.codec.decodeEnvelope(data!),
+        );
+      });
+      await settle(tester);
+      return answer;
+    }
+
+    setUp(() {
+      calls.clear();
+      start = {'canAsk': true, 'opened': false};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call.method);
+            return switch (call.method) {
+              'start' => start,
+              'ask' => true,
+              _ => null,
+            };
+          });
+    });
+    tearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    testWidgets('친구가 생기면 한 번 묻고, 주소를 서버에 한 번 적는다', (tester) async {
+      final friend = me.friends.friends.single;
+      await tester.runAsync(() => me.friends.unfriend(friend));
+      await show(tester);
+      expect(find.text('알림 받기'), findsNothing, reason: '친구가 없으면 묻지 않는다');
+      await tester.runAsync(() => me.knows(minji, '민지'));
+      await settle(tester);
+      expect(find.text('친구가 사진을 보냈어요'), findsOneWidget);
+      await tap(tester, '알림 받기');
+      expect(find.text('알림 받기'), findsNothing);
+      expect(calls, ['start', 'ask']);
+
+      final address = {'platform': 'ios', 'token': 'ab' * 32};
+      post.offline = true;
+      await phoneSays(tester, 'token', address);
+      post.offline = false;
+      start = {'canAsk': false, 'opened': false};
+      for (var i = 0; i < 2; i++) {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+      }
+      expect(post.sent.where((s) => s == 'PUT push-token'), hasLength(1));
+      expect(find.text('알림 받기'), findsNothing);
+    });
+
+    testWidgets('나중에를 누르면 다시 묻지 않는다', (tester) async {
+      await show(tester);
+      await tap(tester, '나중에');
+      expect(calls, ['start', 'later']);
+      await tap(tester, '친구');
+      await tap(tester, '홈');
+      expect(find.text('알림 받기'), findsNothing);
+    });
+
+    testWidgets('쓰는 중에 알림이 오면 도착 움직임을 보여 준다', (tester) async {
+      start = {'canAsk': false, 'opened': false};
+      await show(tester);
+      await tester.runAsync(() => minji.throwTo(me));
+      await phoneSays(tester, 'arrived');
+      expect(find.byType(ArrivedPage), findsOneWidget);
+    });
+
+    testWidgets('알림을 누르면 꾸미는 중이어도 도착 화면이 열린다', (tester) async {
+      start = {'canAsk': false, 'opened': false};
+      await tester.runAsync(() => me.card(draft: true));
+      await show(tester);
+      await tap(tester, '꾸미는 중');
+      await tester.runAsync(() => minji.throwTo(me));
+      expect(await phoneSays(tester, 'opened'), isTrue);
+      expect(find.byType(ArrivedPage), findsOneWidget);
+      await tap(tester, '나중에');
+      expect(find.byType(EditorCanvas), findsOneWidget);
+      // 다음에 온 것은 다시 방해하지 않는다.
+      await tester.runAsync(() => minji.throwTo(me));
+      await phoneSays(tester, 'arrived');
+      expect(find.byType(ArrivedPage), findsNothing);
+    });
+
+    testWidgets('꺼져 있을 때 알림을 눌러 켜도 도착 화면이 열린다', (tester) async {
+      start = {'canAsk': false, 'opened': true};
+      await tester.runAsync(() => minji.throwTo(me));
+      await show(tester);
+      await settle(tester);
+      expect(find.byType(ArrivedPage), findsOneWidget);
+    });
   });
 
   testWidgets('꾸미는 중에 사진이 와도 방해하지 않고, 홈에서 점으로 알린다', (tester) async {

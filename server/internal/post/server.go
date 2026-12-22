@@ -74,15 +74,24 @@ type Config struct {
 	DiskFree func() (float64, error)
 }
 
+// News는 무슨 일인지 알리는 이름이다. 앱의 Localizable.strings에 같은 이름의 글이 있다.
+type News string
+
+const (
+	NewsPhoto  News = "PUSH_PHOTO"
+	NewsFriend News = "PUSH_FRIEND"
+)
+
 // Notifier는 새 우편이 왔다고 휴대폰에 알린다. 내용과 보낸 사람은 넘기지 않는다.
+// 알림 주소를 더는 쓸 수 없으면 ErrGone이다.
 type Notifier interface {
-	Notify(ctx context.Context, platform, token string) error
+	Notify(ctx context.Context, platform, token string, news News) error
 }
 
 // LogNotifier는 알림 열쇠가 없을 때 보낸 척하고 기록만 한다.
 type LogNotifier struct{ Log *slog.Logger }
 
-func (n LogNotifier) Notify(_ context.Context, platform, _ string) error {
+func (n LogNotifier) Notify(_ context.Context, platform, _ string, _ News) error {
 	n.Log.Info("push skipped: no key", "platform", platform)
 	return nil
 }
@@ -99,7 +108,7 @@ type Server struct {
 	register *ipLimit
 	mu       sync.Mutex
 	uploads  map[string]int // 사람마다 지금 올리고 있는 꾸러미 수
-	pushes   chan string
+	pushes   chan push
 	pushed   chan struct{}
 	handler  http.Handler
 }
@@ -133,7 +142,7 @@ func New(cfg Config) (*Server, error) {
 		requests: newIPLimit(requestsPerMinute, time.Minute),
 		register: newIPLimit(registersPerHour, time.Hour),
 		uploads:  map[string]int{},
-		pushes:   make(chan string, 1000),
+		pushes:   make(chan push, 1000),
 		pushed:   make(chan struct{}),
 	}
 	if err := s.reconcile(context.Background()); err != nil {

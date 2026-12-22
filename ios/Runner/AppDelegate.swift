@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,6 +8,8 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // 알림을 눌러 켠 일도 놓치지 않게 켜지기 전에 정한다.
+    UNUserNotificationCenter.current().delegate = Push.shared
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -15,6 +18,15 @@ import UIKit
     let messenger = engineBridge.applicationRegistrar.messenger()
     ObjectCutter.register(with: messenger)
     registerBackgroundTime(with: messenger)
+    Push.shared.register(with: messenger)
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    super.application(application, didRegisterForRemoteNotificationsWithDeviceToken: deviceToken)
+    Push.shared.didRegister(deviceToken)
   }
 
   /// 앱을 나간 뒤에도 보내던 사진을 마저 보낼 시간을 조금 얻는다.

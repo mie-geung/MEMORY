@@ -301,7 +301,7 @@ func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, 
 		return nil, err
 	}
 	for _, uid := range arrived {
-		s.queuePush(uid)
+		s.queuePush(uid, NewsPhoto)
 	}
 	return map[string]any{"results": results}, nil
 }

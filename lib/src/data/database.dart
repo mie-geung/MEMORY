@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/photo_card.dart';
 
 /// 표를 바꾸면 1 올리고 [_upgrades]에 한 묶음을 더한다. 이미 나간 묶음은 고치지 않는다.
-const schemaVersion = 3;
+const schemaVersion = 4;
 
 /// 휴대폰 안 SQLite(`memory.db`)를 연다.
 ///
@@ -136,6 +136,19 @@ const _upgrades = [
     CREATE TABLE received (
       sender TEXT    NOT NULL,
       mid    TEXT    NOT NULL,
+      at     INTEGER NOT NULL,
+      PRIMARY KEY (sender, mid)
+    )
+    ''',
+  ],
+  // 4: 더 새 버전의 앱이 보낸 것. 앱을 업데이트할 때까지 다시 내려받지 않는다.
+  [
+    // known은 열지 못했을 때 이 앱이 알던 꾸러미 버전이다.
+    '''
+    CREATE TABLE newer (
+      sender TEXT    NOT NULL,
+      mid    TEXT    NOT NULL,
+      known  INTEGER NOT NULL,
       at     INTEGER NOT NULL,
       PRIMARY KEY (sender, mid)
     )

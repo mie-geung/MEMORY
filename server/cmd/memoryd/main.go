@@ -42,6 +42,10 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer listener.Close()
+	notifier, err := pushNotifier(log)
+	if err != nil {
+		return err
+	}
 	server, err := post.New(post.Config{
 		Dir:                env("MEMORY_DIR", "data"),
 		Log:                log,
@@ -49,6 +53,7 @@ func run(log *slog.Logger) error {
 		AppleAppID:         os.Getenv("MEMORY_APPLE_APP_ID"),
 		AndroidFingerprint: os.Getenv("MEMORY_ANDROID_FINGERPRINT"),
 		StoreURL:           os.Getenv("MEMORY_STORE_URL"),
+		Notifier:           notifier,
 	})
 	if err != nil {
 		return err
@@ -87,6 +92,20 @@ func run(log *slog.Logger) error {
 	}
 	<-cleaned
 	return errors.Join(err, server.Close())
+}
+
+// pushNotifier는 알림 열쇠가 있으면 Apple로 보내고, 없으면 기록만 한다.
+func pushNotifier(log *slog.Logger) (post.Notifier, error) {
+	file := os.Getenv("MEMORY_APNS_KEY_FILE")
+	if file == "" {
+		return post.LogNotifier{Log: log}, nil
+	}
+	p8, err := os.ReadFile(file)
+	if err != nil {
+		return nil, errors.New("cannot read the push key")
+	}
+	return post.NewAPNs(p8, os.Getenv("MEMORY_APNS_KEY_ID"), os.Getenv("MEMORY_APNS_TEAM_ID"),
+		env("MEMORY_APNS_TOPIC", "app.mie.memory"))
 }
 
 // clean은 켤 때와 한 시간마다 오래된 것을 지우고 하루 한 번 백업한다.

@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 
 import '../crypto/package.dart' show TooBig;
@@ -14,6 +17,7 @@ import '../theme/memory_text.dart';
 import '../widgets/card_thumb.dart';
 import '../widgets/common.dart';
 import '../widgets/face.dart';
+import '../widgets/motion.dart';
 import '../widgets/notice.dart';
 import 'invite_page.dart';
 
@@ -59,23 +63,58 @@ class SendPage extends StatefulWidget {
   State<SendPage> createState() => _SendPageState();
 }
 
-class _SendPageState extends State<SendPage>
-    with SingleTickerProviderStateMixin {
+class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
   final _chosen = <String>{};
   bool _ready = false;
   bool _sending = false;
 
-  /// 사진이 올라간 만큼. 1이면 화면 하나만큼이다.
-  late final _lift = AnimationController.unbounded(vsync: this);
+  /// 손가락을 따라 움직인 만큼. 화면 크기를 1로 센다.
+  final _pull = ValueNotifier(Offset.zero);
+  Offset _from = Offset.zero;
+  late final AnimationController _settle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..addListener(_follow);
+
+  void _follow() =>
+      _pull.value = _from * (1 - Curves.easeOutCubic.transform(_settle.value));
+
+  /// 전화가 오거나 화면이 꺼져서 손을 뗀 것으로 처리되면 보내지 않는다.
+  bool _interrupted = false;
+
+  /// 던진 뒤의 움직임. 0에서 [_inFaces]까지 얼굴로 들어가고, 1에서 '보냈어요'가 보인다.
+  late final _throw = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+  static const _inFaces = 450 / 600;
+
+  /// '보냈어요'를 읽을 시간.
+  static const _hold = Duration(milliseconds: 500);
+
+  final _page = GlobalKey(), _photo = GlobalKey(), _faces = GlobalKey();
+  final _scroll = ScrollController();
+
+  /// 던지는 순간의 사진. 여러 장으로 나뉘어도 사진은 한 번만 읽는다.
+  ui.Image? _shot;
+  _Flight? _flight;
 
   @override
   void dispose() {
-    _lift.dispose();
+    _settle.dispose();
+    _throw.dispose();
+    _pull.dispose();
+    _scroll.dispose();
+    _shot?.dispose();
     super.dispose();
   }
 
+  /// 보내는 동안의 목록. 보내기로 적는 순간 목록에서 빠지지 않게 붙들어 둔다.
+  List<Friend>? _held;
+
   /// 아직 이 사진을 보내지 않은 친구. 최근에 주고받은 사람부터.
   List<Friend> _people(BuildContext context) {
+    if (_held case final held?) return held;
     final got = {
       for (final d in LibraryScope.of(context).deliveriesOf(widget.card.id))
         if (d.state != DeliveryState.failed) d.uid,
@@ -99,34 +138,53 @@ class _SendPageState extends State<SendPage>
     setState(() => _chosen.add(friend.uid));
   }
 
+  void _drag(DragUpdateDetails d, List<Friend> to) {
+    _settle.stop();
+    final screen = MediaQuery.sizeOf(context);
+    // 아래로 끌거나 받을 사람이 없으면 조금만 따라온다.
+    final heavy = to.isEmpty || _pull.value.dy > 0;
+    _pull.value += Offset(
+      d.delta.dx / screen.width * (to.isEmpty ? .25 : .5),
+      d.delta.dy / screen.height * (heavy ? .25 : 1),
+    );
+  }
+
   void _dragEnd(DragEndDetails d, List<Friend> to) {
-    final flick = d.velocity.pixelsPerSecond.dy < -700 && _lift.value > .03;
-    if (to.isNotEmpty && (flick || _lift.value > .18)) {
+    final lift = -_pull.value.dy;
+    final v = d.velocity.pixelsPerSecond;
+    final flick = v.dy < -700 && v.dy.abs() > v.dx.abs() && lift > .03;
+    if (to.isNotEmpty && !_interrupted && (flick || lift > .18)) {
       _send(to);
     } else {
       _back();
     }
   }
 
-  Future<void> _back() => _lift.animateTo(
-    0,
-    duration: const Duration(milliseconds: 260),
-    curve: Curves.easeOutCubic,
-  );
+  void _back() {
+    _from = _pull.value;
+    _settle.forward(from: 0);
+  }
 
   Future<void> _send(List<Friend> to) async {
     if (_sending || to.isEmpty) return;
-    setState(() => _sending = true);
-    HapticFeedback.mediumImpact();
+    _settle.stop();
+    setState(() {
+      _held = _people(context);
+      _sending = true;
+    });
     final l = AppLocalizations.of(context);
     try {
-      final sent = MailScope.read(context).send(widget.card, to);
-      await _lift.animateTo(
-        1.1,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeIn,
-      );
+      final sent = MailScope.read(context)
+          .send(widget.card, to, after: _throw.duration! + _hold);
+      // 날아가는 사이에 실패해도 다 날아간 뒤에 알린다.
+      sent.ignore();
+      await _takeOff(to);
+      await _throw.animateTo(_inFaces);
       final mid = await sent;
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      await _throw.animateTo(1);
+      await Future<void>.delayed(_hold);
       if (mounted) Navigator.pop(context, mid);
       return;
     } on TooBig {
@@ -137,9 +195,59 @@ class _SendPageState extends State<SendPage>
       if (mounted) showMessage(context, l.saveFailed);
     }
     if (!mounted) return;
-    setState(() => _sending = false);
-    await _back();
+    await _throw.animateBack(0);
+    if (!mounted) return;
+    _shot?.dispose();
+    setState(() {
+      _shot = null;
+      _flight = null;
+      _held = null;
+      _sending = false;
+    });
+    _back();
   }
+
+  /// 지금 모습의 사진과 친구 얼굴의 자리를 적어 둔다.
+  Future<void> _takeOff(List<Friend> to) async {
+    if (reduceMotion(context)) return;
+    final people = _people(context);
+    // 지금 바뀐 것까지 그려진 다음이어야 사진을 뜰 수 있다.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    RenderBox box(GlobalKey key) =>
+        key.currentContext!.findRenderObject()! as RenderBox;
+    final page = box(_page), photo = box(_photo), faces = box(_faces);
+    final image = (photo as RenderRepaintBoundary).toImageSync(
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
+    final row = faces.localToGlobal(Offset.zero, ancestor: page);
+    setState(() {
+      _shot = image;
+      _flight = _Flight(
+        size: photo.size,
+        start: photo.localToGlobal(
+          photo.size.center(Offset.zero),
+          ancestor: page,
+        ),
+        tilt: _tilt,
+        // 목록 밖으로 밀려나 보이지 않는 친구에게는 화면 옆으로 날아간다.
+        faces: [
+          for (final (i, f) in people.indexed)
+            if (to.contains(f))
+              row +
+                  Offset(
+                    (_Person.left(i) + _Person.width / 2 - _scroll.offset)
+                        .clamp(-40, faces.size.width + 40),
+                    _Person.face / 2,
+                  ),
+        ],
+        page: page.size,
+      );
+    });
+  }
+
+  /// 옆으로 끄는 쪽에 따라 살짝 기운다.
+  double get _tilt => (-_pull.value.dx * 2).clamp(-.14, .14);
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +278,7 @@ class _SendPageState extends State<SendPage>
             // 글씨를 아주 크게 해도 사진을 밀 자리가 남는다.
             : MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.5,
-                child: _choose(l, people, later),
+                child: _stage(l, people, later),
               ),
       ),
     );
@@ -195,12 +303,57 @@ class _SendPageState extends State<SendPage>
         : Notice(title: l.sentToAll);
   }
 
-  Widget _choose(AppLocalizations l, List<Friend> people, Widget later) {
+  static String _names(List<Friend> to) =>
+      [for (final f in to) f.shownName].join(', ');
+
+  /// 고르는 화면 위로 던진 사진이 날아가고, 끝나면 '보냈어요'가 나타난다.
+  Widget _stage(AppLocalizations l, List<Friend> people, Widget later) {
     final to = [
       for (final f in people)
         if (_chosen.contains(f.uid)) f,
     ];
-    final names = [for (final f in to) f.shownName].join(', ');
+    return Stack(
+      key: _page,
+      children: [
+        Positioned.fill(child: _choose(l, people, to, later)),
+        if ((_shot, _flight) case (final shot?, final flight?))
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _FlightPainter(shot, flight, _throw)),
+            ),
+          ),
+        if (_sending)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _throw,
+              builder: (context, child) => Opacity(
+                opacity: ((_throw.value - _inFaces) / (1 - _inFaces)).clamp(
+                  0,
+                  1,
+                ),
+                child: child,
+              ),
+              child: _Sent(
+                title: switch (MailScope.of(context).trouble) {
+                  null => l.sentDone,
+                  PostError.offline => l.willSend,
+                  _ => l.willSendRoom,
+                },
+                names: _names(to),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _choose(
+    AppLocalizations l,
+    List<Friend> people,
+    List<Friend> to,
+    Widget later,
+  ) {
+    final names = _names(to);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -215,8 +368,11 @@ class _SendPageState extends State<SendPage>
         SizedBox(
           height: 66 + MediaQuery.textScalerOf(context).scale(20),
           child: ListView.builder(
+            key: _faces,
+            controller: _scroll,
+            itemExtent: _Person.width,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: _Person.margin),
             itemCount: people.length,
             itemBuilder: (context, i) => _Person(
               friend: people[i],
@@ -227,51 +383,50 @@ class _SendPageState extends State<SendPage>
         ),
         Expanded(
           child: LayoutBuilder(
-            builder: (context, box) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: _sending
-                  ? null
-                  : (d) {
-                      final screen = MediaQuery.sizeOf(context).height;
-                      // 아래로 끌거나 받을 사람이 없으면 조금만 따라온다.
-                      final heavy = to.isEmpty || _lift.value < 0;
-                      _lift.value -= d.delta.dy / screen * (heavy ? 0.25 : 1);
-                    },
-              onVerticalDragEnd: _sending ? null : (d) => _dragEnd(d, to),
-              onVerticalDragCancel: _sending ? null : _back,
-              child: AnimatedBuilder(
-                animation: _lift,
-                builder: (context, child) => Transform.translate(
-                  offset: Offset(
-                    0,
-                    -_lift.value * MediaQuery.sizeOf(context).height,
-                  ),
-                  child: child,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 360),
-                      child: AspectRatio(
-                        aspectRatio: 260 / 340,
-                        child: Semantics(
-                          button: true,
-                          enabled: to.isNotEmpty,
-                          label: l.send,
-                          onTap: to.isEmpty ? null : () => _send(to),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(28),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x1F000000),
-                                  blurRadius: 32,
-                                  offset: Offset(0, 14),
-                                ),
-                              ],
+            builder: (context, box) => Listener(
+              onPointerDown: (_) => _interrupted = false,
+              onPointerCancel: (_) => _interrupted = true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onPanUpdate: _sending ? null : (d) => _drag(d, to),
+                onPanEnd: _sending ? null : (d) => _dragEnd(d, to),
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_pull, _throw]),
+                  builder: (context, child) {
+                    final screen = MediaQuery.sizeOf(context);
+                    return Opacity(
+                      // '동작 줄이기'를 켰으면 날아가지 않고 제자리에서 흐려진다.
+                      opacity: _flight != null
+                          ? 0
+                          : (1 - _throw.value / _inFaces).clamp(0, 1),
+                      child: Transform.translate(
+                        offset: _pull.value.scale(screen.width, screen.height),
+                        child: Transform.rotate(angle: _tilt, child: child),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 360),
+                        child: AspectRatio(
+                          aspectRatio: 260 / 340,
+                          child: Semantics(
+                            button: true,
+                            enabled: to.isNotEmpty,
+                            label: l.send,
+                            onTap: to.isEmpty ? null : () => _send(to),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(28),
+                                boxShadow: paperShadow(),
+                              ),
+                              child: RepaintBoundary(
+                                key: _photo,
+                                child: CardThumb(card: widget.card, radius: 28),
+                              ),
                             ),
-                            child: CardThumb(card: widget.card, radius: 28),
                           ),
                         ),
                       ),
@@ -317,13 +472,129 @@ class _SendPageState extends State<SendPage>
                 ),
               ),
               const SizedBox(height: 16),
+              later,
             ],
           ),
         ),
-        later,
       ],
     );
   }
+}
+
+/// 던진 사진이 지나가는 길.
+class _Flight {
+  const _Flight({
+    required this.size,
+    required this.start,
+    required this.tilt,
+    required this.faces,
+    required this.page,
+  });
+
+  final Size size;
+
+  /// 놓은 순간의 자리와 기울기.
+  final Offset start;
+  final double tilt;
+
+  /// 고른 친구들의 얼굴.
+  final List<Offset> faces;
+  final Size page;
+}
+
+/// Figma F-2의 '보내기'. 놓으면 작아지며 위로 날다가 고른 친구 수만큼 나뉘어
+/// 얼굴로 쏙 들어간다.
+class _FlightPainter extends CustomPainter {
+  _FlightPainter(this.shot, this.flight, this.time) : super(repaint: time);
+
+  final ui.Image shot;
+  final _Flight flight;
+  final Animation<double> time;
+
+  static const _split = 250.0, _in = 450.0, _end = 600.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ms = time.value * _end;
+    final _Flight(:start, :tilt, :faces, :page, size: card) = flight;
+    // 얼굴에 닿을 때의 폭은 얼굴보다 조금 작다.
+    final small = 44 / card.width;
+    final middle = Offset(
+      page.width * .485,
+      faces.first.dy + (start.dy - faces.first.dy) * .22,
+    );
+    final angle = glide([(0, tilt), (_split, .07), (_in, 0)], ms);
+    final scale = glide([(0, 1), (_split, .49), (_in, small), (_end, 0)], ms);
+    if (scale <= 0) return;
+    for (final face in ms < _split ? faces.take(1) : faces) {
+      canvas
+        ..save()
+        ..translate(
+          glide([(0, start.dx), (_split, middle.dx), (_in, face.dx)], ms),
+          glide([(0, start.dy), (_split, middle.dy), (_in, face.dy + 3)], ms),
+        )
+        ..rotate(angle)
+        ..scale(scale);
+      final rect = Rect.fromCenter(
+        center: Offset.zero,
+        width: card.width,
+        height: card.height,
+      );
+      final shape = RRect.fromRectAndRadius(rect, const Radius.circular(28));
+      for (final shadow in paperShadow()) {
+        canvas.drawRRect(shape.shift(shadow.offset), shadow.toPaint());
+      }
+      canvas
+        ..drawImageRect(
+          shot,
+          Offset.zero & Size(shot.width * 1, shot.height * 1),
+          rect,
+          Paint()..filterQuality = FilterQuality.medium,
+        )
+        ..restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FlightPainter old) =>
+      old.shot != shot || old.flight != flight;
+}
+
+class _Sent extends StatelessWidget {
+  const _Sent({required this.title, required this.names});
+
+  final String title;
+  final String names;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 144,
+            height: 144,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: MemoryColors.line, width: 2),
+            ),
+            child: const Icon(Icons.check_rounded, size: 56),
+          ),
+          const SizedBox(height: 24),
+          Text(title, textAlign: TextAlign.center, style: MemoryText.title),
+          const SizedBox(height: 6),
+          Text(
+            names,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 15, color: MemoryColors.secondary),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _Person extends StatelessWidget {
@@ -332,6 +603,11 @@ class _Person extends StatelessWidget {
     required this.chosen,
     required this.onTap,
   });
+
+  static const width = 72.0, face = 54.0, margin = 16.0;
+
+  /// 목록에서 [i]번째 사람의 왼쪽 끝.
+  static double left(int i) => margin + width * i;
 
   final Friend friend;
   final bool chosen;
@@ -345,7 +621,7 @@ class _Person extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        width: 72,
+        width: width,
         child: Column(
           children: [
             Stack(
@@ -358,6 +634,7 @@ class _Person extends StatelessWidget {
                     name: friend.shownName,
                     uid: friend.uid,
                     photo: friend.photo,
+                    size: face,
                   ),
                 ),
                 if (chosen)

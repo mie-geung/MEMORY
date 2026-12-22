@@ -77,6 +77,9 @@ class Mail extends ChangeNotifier {
 
   Sodium get _sodium => _friends.office.me.sodium;
 
+  /// 알림을 눌러 들어왔다. 무엇을 하던 중이든 도착한 사진을 보여 준다.
+  bool showNow = false;
+
   /// 아직 화면에 알리지 않은 도착한 사진. 한 번 가져가면 비워진다.
   List<CardInfo> takeArrived() {
     final arrived = _arrived;
@@ -84,9 +87,14 @@ class Mail extends ChangeNotifier {
     return arrived;
   }
 
-  /// [undoTime] 뒤에 보낸다. [undo]에 쓸 번호를 준다.
+  /// [after]가 지나고 [undoTime] 뒤에 보낸다. 사진이 날아가는 동안에는 되돌리기가
+  /// 보이지 않으므로 그만큼 늦춘다. [undo]에 쓸 번호를 준다.
   /// 너무 크면 [TooBig], 카드를 읽을 수 없으면 [FormatException].
-  Future<String> send(CardInfo info, List<Friend> to) async {
+  Future<String> send(
+    CardInfo info,
+    List<Friend> to, {
+    Duration after = Duration.zero,
+  }) async {
     final mid = encodeId(_sodium.randombytes.buf(16));
     final key = await _pack(info.id, mid);
     final now = _now();
@@ -98,7 +106,7 @@ class Mail extends ChangeNotifier {
         cardId: info.id,
         key: key,
         addedAt: now,
-        nextAt: now.add(undoTime),
+        nextAt: now.add(after + undoTime),
       ),
       [for (final f in to.take(maxPeople)) f.uid],
     );
@@ -393,6 +401,8 @@ class Mail extends ChangeNotifier {
       }
       if (from.state != FriendState.friend) return done();
       if (await _repository.hasReceived(uid, mid)) return done();
+      const known = CardPackage.formatVersion;
+      if (await _repository.isNewer(uid, mid, known)) return;
       final PhotoCard? card;
       try {
         card = await _open(item, from, mid, base64.decode(sealed), at);
@@ -428,6 +438,10 @@ class Mail extends ChangeNotifier {
   ) async {
     final office = _friends.office;
     final envelope = Envelope.open(office.me, from, mid, sealed);
+    // 서버는 30일까지만 맡아 둔다. 받은 적 있는지 잊은 뒤에 다시 준 것이면 버린다.
+    if (office.now().difference(envelope.at) > _remember) {
+      throw const FormatException('Too old');
+    }
     if (item['blob']
         case {
           'id': final String blob,
@@ -445,13 +459,21 @@ class Mail extends ChangeNotifier {
       final arrived = DateTime.fromMillisecondsSinceEpoch(
         at.clamp(0, now.millisecondsSinceEpoch ~/ 1000) * 1000,
       );
-      final (:card, :files) = await CardPackage.unpack(
-        package,
-        id: id,
-        at: arrived,
-        from: from.uid,
-        nameOf: (n) => FileStore.receivedName(id, n),
-      );
+      final PhotoCard card;
+      final Map<String, Uint8List> files;
+      try {
+        (:card, :files) = await CardPackage.unpack(
+          package,
+          id: id,
+          at: arrived,
+          from: from.uid,
+          nameOf: (n) => FileStore.receivedName(id, n),
+        );
+      } on NewerEnvelope {
+        // 다 받아 봐야 알 수 있어서, 켤 때마다 다시 받지 않게 적어 둔다.
+        await _repository.addNewer(from.uid, mid, CardPackage.formatVersion);
+        rethrow;
+      }
       for (final MapEntry(key: name, value: bytes) in files.entries) {
         await _library.files.write(name, bytes);
       }
