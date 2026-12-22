@@ -81,6 +81,7 @@ jobs:
           docker run -d --name memoryd --read-only --cap-drop ALL -p 8080:8080 memoryd
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors localhost:8080/healthz
           test "$(docker inspect -f '{{.Config.User}}' memoryd)" = 65532:65532
-          docker top memoryd -eo uid | tail -1 | grep -qw 65532
+          # docker top은 pid 칸이 있어야 답한다.
+          docker top memoryd -eo pid,uid | awk 'NR == 2 { print $2 }' | grep -qx 65532
           docker stop memoryd
           test "$(docker inspect -f '{{.State.ExitCode}}' memoryd)" = 0
