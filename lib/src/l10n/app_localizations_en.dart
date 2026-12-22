@@ -437,7 +437,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'We’ll tell you when a friend sends a photo\nor accepts your invite.\nYou can turn this off anytime in Settings.';
 
   @override
-  String get notifySample => 'A friend sent you a photo';
+  String get notifySample => 'A friend threw you a photo';
 
   @override
   String get notifyOn => 'Turn on notifications';
@@ -921,4 +921,41 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reactionsHeavy =>
       'This photo is full of reactions. Keep going with a new photo.';
+
+  @override
+  String get colorBlack => 'Black';
+
+  @override
+  String get colorWhite => 'White';
+
+  @override
+  String get colorGray => 'Gray';
+
+  @override
+  String get colorRed => 'Red';
+
+  @override
+  String get colorOrange => 'Orange';
+
+  @override
+  String get colorGreen => 'Green';
+
+  @override
+  String get colorBlue => 'Blue';
+
+  @override
+  String get colorPurple => 'Purple';
+
+  @override
+  String get colorCustom => 'Custom color';
+
+  @override
+  String get needsUpdate =>
+      'Something arrived that needs a newer version of the app';
+
+  @override
+  String get agreeByStarting => 'By starting, you agree to these';
+
+  @override
+  String get undoFailed => 'Couldn’t undo. Free up some storage and try again.';
 }

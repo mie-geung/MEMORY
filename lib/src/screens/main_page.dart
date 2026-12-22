@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../state/library.dart';
 import '../state/friends.dart';
 import '../state/mail.dart';
@@ -35,7 +36,11 @@ class _MainPageState extends State<MainPage> {
     // 다른 화면에서 돌아왔을 때도 다시 본다.
     ModalRoute.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_showArrived()) _askToNotify();
+      if (!mounted || _showArrived()) return;
+      _askToNotify();
+      if (_isCurrent && MailScope.read(context).takeNewer()) {
+        showMessage(context, AppLocalizations.of(context).needsUpdate);
+      }
     });
   }
 

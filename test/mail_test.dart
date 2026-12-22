@@ -447,6 +447,47 @@ Future<void> main() async {
     expect(b.count('GET /v1/blobs/$blob'), 2);
   });
 
+  test('모르는 종류의 봉투는 친구마다 정해진 만큼만 남기고, 한 번 알린다', () async {
+    final (a, b) = await _pair();
+    final office = a.friends.office;
+    final to = a.friend(b);
+    for (var i = 0; i < Mail.mostNewer + 3; i++) {
+      final mid = encodeId(office.me.sodium.randombytes.buf(16));
+      final sealed = office.me.lockFor(
+        to.boxPublic,
+        utf8.encode(
+          jsonEncode({
+            'v': 1,
+            'mid': mid,
+            'kind': 'hologram',
+            'from': a.uid,
+            'to': b.uid,
+          }),
+        ),
+      );
+      await office.send('POST', '/v1/messages', {
+        'mid': mid,
+        'envelopes': [
+          {'to': b.uid, 'sealed': base64.encode(sealed)},
+        ],
+      });
+    }
+    int cleared() => b.wire.sent.where((s) => s.endsWith('/ack')).length;
+    expect(b.mail.takeNewer(), isFalse);
+    await b.mail.sync();
+    expect(cleared(), 3);
+    expect(b.mail.takeNewer(), isTrue);
+    expect(b.mail.takeNewer(), isFalse);
+    await b.mail.sync();
+    expect(cleared(), 3);
+    expect(b.mail.takeNewer(), isFalse);
+    // 다시 켜면 다시 알린다.
+    await b.reopen();
+    await b.mail.sync();
+    expect(cleared(), 3);
+    expect(b.mail.takeNewer(), isTrue);
+  });
+
   test('오는 길에 깨진 꾸러미는 다음에 켤 때 다시 받는다', () async {
     final (a, b) = await _pair();
     await a.throwTo([b]);

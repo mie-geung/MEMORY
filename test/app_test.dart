@@ -9,6 +9,7 @@ import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/render/side_painter.dart';
 import 'package:memory/src/screens/viewer_page.dart';
 import 'package:memory/src/theme/memory_colors.dart';
+import 'package:memory/src/widgets/card_thumb.dart';
 import 'package:memory/src/widgets/common.dart';
 import 'package:memory/src/widgets/editor_canvas.dart';
 
@@ -308,6 +309,34 @@ void main() {
     expect(((await saved(tester)).front.single as TextItem).text, '고마워요');
   });
 
+  testWidgets('지운 사진을 되돌리지 못하면 알리고 다시 되돌릴 수 있다', (tester) async {
+    await start(tester, draft: false);
+    await tester.longPress(find.byType(CardThumb));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지우기'));
+    await settle(tester);
+    expect(library.cards, isEmpty);
+
+    // 저장 공간이 없는 것처럼 기록을 막는다.
+    await tester.runAsync(
+      () => library.db.execute(
+        'CREATE TRIGGER full BEFORE INSERT ON cards '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      ),
+    );
+    await tester.tap(find.text('되돌리기'));
+    await settle(tester);
+    expect(find.textContaining('되돌리지 못했어요'), findsOneWidget);
+    expect(library.cards, isEmpty);
+
+    await tester.runAsync(() => library.db.execute('DROP TRIGGER full'));
+    await tester.tap(find.text('되돌리기'));
+    await settle(tester);
+    expect(library.cards.single.id, 'a');
+    expect(find.byType(CardThumb), findsOneWidget);
+    expect(find.textContaining('되돌리지 못했어요'), findsNothing);
+  });
+
   testWidgets('쓰다가 모두 지우면 글자가 남지 않고, 되돌리기는 한 번에 된다', (tester) async {
     await start(tester);
     await tester.tap(find.text('꾸미는 중'));
@@ -500,4 +529,31 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  for (final locale in ['ko', 'en']) {
+    testWidgets('좁은 화면에서 글씨가 두 배여도 꾸미기가 넘치지 않는다 ($locale)', (tester) async {
+      await start(tester, size: const Size(960, 1704));
+      tester.platformDispatcher
+        ..localesTestValue = [Locale(locale)]
+        ..textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester);
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+      expect(find.byType(EditorCanvas), findsOneWidget);
+      final (color, text, black, done) = locale == 'ko'
+          ? ('색', '글자', '검정', '완료')
+          : ('Color', 'Text', 'Black', 'Done');
+      await tester.tap(find.bySemanticsLabel(RegExp('^$color, ')));
+      await settle(tester);
+      expect(find.bySemanticsLabel(black), findsOneWidget);
+      await tester.tapAt(const Offset(160, 100));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel(text));
+      await settle(tester);
+      await tester.tap(find.text(done).last);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

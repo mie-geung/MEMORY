@@ -417,40 +417,46 @@ class _EditorPageState extends State<EditorPage>
             children: [
               Row(
                 children: [
-                  BarButton(
-                    label: l.close,
-                    color: faint,
-                    onTap: () => _close(finish: false),
-                  ),
-                  _Step(
-                    icon: Icons.undo_rounded,
-                    label: l.undo,
-                    color: faint,
-                    onTap: _c.canUndo ? _c.undo : null,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: _FlipThumb(
-                        card: _c.card,
-                        side: onPhoto ? CardSide.back : CardSide.front,
-                        assets: _assets,
-                        version: _version,
-                        label: l.flip,
-                        onTap: _turnOver,
+                  _Corner(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      BarButton(
+                        label: l.close,
+                        color: faint,
+                        onTap: () => _close(finish: false),
                       ),
-                    ),
+                      _Step(
+                        icon: Icons.undo_rounded,
+                        label: l.undo,
+                        color: faint,
+                        onTap: _c.canUndo ? _c.undo : null,
+                      ),
+                    ],
                   ),
-                  _Step(
-                    icon: Icons.redo_rounded,
-                    label: l.redo,
-                    color: faint,
-                    onTap: _c.canRedo ? _c.redo : null,
+                  _FlipThumb(
+                    card: _c.card,
+                    side: onPhoto ? CardSide.back : CardSide.front,
+                    assets: _assets,
+                    version: _version,
+                    label: l.flip,
+                    onTap: _turnOver,
                   ),
-                  BarButton(
-                    label: l.done,
-                    strong: true,
-                    color: color,
-                    onTap: () => _close(finish: true),
+                  _Corner(
+                    alignment: Alignment.centerRight,
+                    children: [
+                      _Step(
+                        icon: Icons.redo_rounded,
+                        label: l.redo,
+                        color: faint,
+                        onTap: _c.canRedo ? _c.redo : null,
+                      ),
+                      BarButton(
+                        label: l.done,
+                        strong: true,
+                        color: color,
+                        onTap: () => _close(finish: true),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -487,6 +493,23 @@ class _EditorPageState extends State<EditorPage>
       ],
     );
   }
+}
+
+/// 위쪽 줄의 한쪽 끝. 화면이 좁거나 글씨가 커서 넘치면 그만큼 줄인다.
+class _Corner extends StatelessWidget {
+  const _Corner({required this.alignment, required this.children});
+
+  final Alignment alignment;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: alignment,
+      child: Row(mainAxisSize: MainAxisSize.min, children: children),
+    ),
+  );
 }
 
 class _Step extends StatelessWidget {
@@ -703,7 +726,7 @@ class _ToolPill extends StatelessWidget {
             selected: tool == Tool.paste,
           ),
           button(
-            l.color,
+            '${l.color}, ${colorName(l, color)}',
             Container(
               width: 24,
               height: 24,
@@ -770,17 +793,22 @@ class _Tray extends StatelessWidget {
           );
         }
         final cutout = library.cutouts[i - 1];
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onPick(cutout),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 10),
-            child: SizedBox(
-              width: 64,
-              child: Image.file(
-                library.files.file(cutout.file),
-                cacheWidth: 200,
-                errorBuilder: (_, _, _) => const SizedBox(),
+        return Semantics(
+          button: true,
+          label: AppLocalizations.of(context).cutout(i),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onPick(cutout),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 10),
+              child: SizedBox(
+                width: 64,
+                child: Image.file(
+                  library.files.file(cutout.file),
+                  cacheWidth: 200,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, _, _) => const SizedBox(),
+                ),
               ),
             ),
           ),

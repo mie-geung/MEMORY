@@ -250,7 +250,10 @@ func (s *Server) queuePush(uid string, news News) {
 func (s *Server) push() {
 	defer close(s.pushed)
 	for p := range s.pushes {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		if s.pushCtx.Err() != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(s.pushCtx, 15*time.Second)
 		var platform, token string
 		err := s.db.QueryRowContext(ctx, "SELECT platform, token FROM push_tokens WHERE uid = ?", p.uid).
 			Scan(&platform, &token)

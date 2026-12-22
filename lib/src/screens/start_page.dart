@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../l10n/app_localizations.dart';
 import '../models/bad_words.dart';
 import '../models/friend.dart';
@@ -162,8 +164,55 @@ class _StartPageState extends State<StartPage> {
           color: MemoryColors.secondary,
         ),
       ],
+      const TermsLine(),
     ],
   );
+}
+
+/// 시작하면 동의하는 글. 주소를 정하지 않은 개발용 빌드에는 나오지 않는다.
+class TermsLine extends StatelessWidget {
+  const TermsLine({
+    super.key,
+    this.terms = Config.terms,
+    this.privacy = Config.privacy,
+  });
+
+  final String terms;
+  final String privacy;
+
+  @override
+  Widget build(BuildContext context) {
+    if (terms.isEmpty || privacy.isEmpty) return const SizedBox();
+    final l = AppLocalizations.of(context);
+    const style = TextStyle(fontSize: 13, color: MemoryColors.secondary);
+    Widget link(String label, String address) => Semantics(
+      link: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => launchUrl(Uri.parse(address)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          child: Text(
+            label,
+            style: style.copyWith(decoration: TextDecoration.underline),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Column(
+        children: [
+          Text(l.agreeByStarting, textAlign: TextAlign.center, style: style),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [link(l.terms, terms), link(l.privacy, privacy)],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 기록은 있는데 열쇠가 없을 때. 사진은 그대로 두고 이름표만 새로 만든다.

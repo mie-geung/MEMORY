@@ -899,7 +899,7 @@ abstract class AppLocalizations {
   /// No description provided for @notifySample.
   ///
   /// In en, this message translates to:
-  /// **'A friend sent you a photo'**
+  /// **'A friend threw you a photo'**
   String get notifySample;
 
   /// No description provided for @notifyOn.
@@ -1675,6 +1675,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This photo is full of reactions. Keep going with a new photo.'**
   String get reactionsHeavy;
+
+  /// No description provided for @colorBlack.
+  ///
+  /// In en, this message translates to:
+  /// **'Black'**
+  String get colorBlack;
+
+  /// No description provided for @colorWhite.
+  ///
+  /// In en, this message translates to:
+  /// **'White'**
+  String get colorWhite;
+
+  /// No description provided for @colorGray.
+  ///
+  /// In en, this message translates to:
+  /// **'Gray'**
+  String get colorGray;
+
+  /// No description provided for @colorRed.
+  ///
+  /// In en, this message translates to:
+  /// **'Red'**
+  String get colorRed;
+
+  /// No description provided for @colorOrange.
+  ///
+  /// In en, this message translates to:
+  /// **'Orange'**
+  String get colorOrange;
+
+  /// No description provided for @colorGreen.
+  ///
+  /// In en, this message translates to:
+  /// **'Green'**
+  String get colorGreen;
+
+  /// No description provided for @colorBlue.
+  ///
+  /// In en, this message translates to:
+  /// **'Blue'**
+  String get colorBlue;
+
+  /// No description provided for @colorPurple.
+  ///
+  /// In en, this message translates to:
+  /// **'Purple'**
+  String get colorPurple;
+
+  /// No description provided for @colorCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom color'**
+  String get colorCustom;
+
+  /// No description provided for @needsUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Something arrived that needs a newer version of the app'**
+  String get needsUpdate;
+
+  /// No description provided for @agreeByStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'By starting, you agree to these'**
+  String get agreeByStarting;
+
+  /// No description provided for @undoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t undo. Free up some storage and try again.'**
+  String get undoFailed;
 }
 
 class _AppLocalizationsDelegate

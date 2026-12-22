@@ -64,3 +64,6 @@ GoogleService-Info.plist
 
 # 서버를 맥에서 켰을 때 생기는 것
 /server/data/
+
+# 출시용 값. 채우는 법은 docs/RELEASE.md
+/release.json

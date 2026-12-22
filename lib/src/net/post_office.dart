@@ -6,16 +6,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:http/http.dart' as http;
 
+import '../config.dart';
 import '../crypto/identity.dart';
-
-/// 서버 주소. 빌드할 때 `--dart-define=MEMORY_SERVER=https://…`로 정한다.
-/// 정하지 않으면 맥에서 켠 서버를 쓴다.
-final memoryServer = Uri.parse(
-  const String.fromEnvironment(
-    'MEMORY_SERVER',
-    defaultValue: 'http://localhost:8080',
-  ),
-);
 
 /// 서버가 거절했거나 닿지 못했다. [code]는 docs/protocol.md의 오류 이름이다.
 class PostError implements Exception {
@@ -53,7 +45,7 @@ class PostOffice {
     DateTime Function()? clock,
     this.onClaimed,
     this.onMoved,
-  }) : server = server ?? memoryServer,
+  }) : server = server ?? Config.serverUri(),
        _client = client ?? http.Client(),
        _clock = clock ?? DateTime.now;
 
@@ -141,7 +133,9 @@ class PostOffice {
     Duration timeout = _timeout,
     int max = 32 << 20,
   }) async {
-    if (_leaving && path != _me) throw const PostError(PostError.offline);
+    if (_leaving && path != _me && path != _claim) {
+      throw const PostError(PostError.offline);
+    }
     if (onClaimed != null && path != _claim && path != '/v1/devices') {
       await (_claiming ??= _takeOver().whenComplete(() => _claiming = null));
     }
@@ -177,7 +171,7 @@ class PostOffice {
         case 'unknown_device' when _leaving:
           // 서버에 이미 없다. 다시 등록하면 지운 이름표가 살아난다.
           if (path == _me) return Uint8List(0);
-          throw const PostError(PostError.offline);
+          throw PostError(code);
         case 'unknown_device' when path != '/v1/devices':
           await send('POST', '/v1/devices', {
             'sign_pub': base64.encode(me.signPublic),
@@ -196,7 +190,9 @@ class PostOffice {
     _leaving = true;
     try {
       await send('DELETE', _me);
-    } on Object {
+    } on Object catch (e) {
+      // 백업에서 이어받으려던 이름표가 서버에 없으면 지울 것도 없다.
+      if (e is PostError && e.code == 'unknown_device') return;
       _leaving = false;
       rethrow;
     }

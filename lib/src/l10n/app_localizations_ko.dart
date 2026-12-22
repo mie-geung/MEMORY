@@ -420,7 +420,7 @@ class AppLocalizationsKo extends AppLocalizations {
       '친구가 사진을 보내거나\n새 친구가 생기면 알려 드려요.\n언제든 휴대폰 설정에서 끌 수 있어요.';
 
   @override
-  String get notifySample => '친구가 사진을 보냈어요';
+  String get notifySample => '친구가 던진 사진이 도착했어요';
 
   @override
   String get notifyOn => '알림 받기';
@@ -872,4 +872,40 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get reactionsHeavy => '이 사진에는 반응이 가득 찼어요. 새 사진으로 이어 가 보세요.';
+
+  @override
+  String get colorBlack => '검정';
+
+  @override
+  String get colorWhite => '하양';
+
+  @override
+  String get colorGray => '회색';
+
+  @override
+  String get colorRed => '빨강';
+
+  @override
+  String get colorOrange => '주황';
+
+  @override
+  String get colorGreen => '초록';
+
+  @override
+  String get colorBlue => '파랑';
+
+  @override
+  String get colorPurple => '보라';
+
+  @override
+  String get colorCustom => '직접 만든 색';
+
+  @override
+  String get needsUpdate => '앱을 업데이트하면 볼 수 있는 것이 왔어요';
+
+  @override
+  String get agreeByStarting => '시작하면 아래 글에 동의하는 거예요';
+
+  @override
+  String get undoFailed => '되돌리지 못했어요. 저장 공간을 비우고 다시 해 주세요.';
 }

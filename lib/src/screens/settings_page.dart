@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart' show CupertinoSwitch;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../config.dart';
 import '../l10n/app_localizations.dart';
 import '../models/bad_words.dart';
 import '../models/friend.dart';
@@ -26,11 +27,6 @@ import '../widgets/notice.dart';
 import '../widgets/photo_source.dart';
 import '../widgets/white_list.dart';
 import 'backup_page.dart';
-
-/// 문의할 이메일과 문서의 주소. 빌드할 때 넣고, 없으면 그 줄을 보여 주지 않는다.
-const _contact = String.fromEnvironment('MEMORY_CONTACT');
-const _privacy = String.fromEnvironment('MEMORY_PRIVACY_URL');
-const _terms = String.fromEnvironment('MEMORY_TERMS_URL');
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.push});
@@ -149,20 +145,21 @@ class SettingsPage extends StatelessWidget {
         ],
         WhiteList(
           children: [
-            if (_contact.isNotEmpty)
+            if (Config.contact.isNotEmpty)
               WhiteRow(
                 label: l.contact,
-                onTap: () => launchUrl(Uri(scheme: 'mailto', path: _contact)),
+                onTap: () =>
+                    launchUrl(Uri(scheme: 'mailto', path: Config.contact)),
               ),
-            if (_privacy.isNotEmpty)
+            if (Config.privacy.isNotEmpty)
               WhiteRow(
                 label: l.privacy,
-                onTap: () => launchUrl(Uri.parse(_privacy)),
+                onTap: () => launchUrl(Uri.parse(Config.privacy)),
               ),
-            if (_terms.isNotEmpty)
+            if (Config.terms.isNotEmpty)
               WhiteRow(
                 label: l.terms,
-                onTap: () => launchUrl(Uri.parse(_terms)),
+                onTap: () => launchUrl(Uri.parse(Config.terms)),
               ),
             WhiteRow(
               label: l.openSource,

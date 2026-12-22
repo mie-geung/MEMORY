@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../l10n/app_localizations.dart';
 import '../models/friend.dart';
 import '../models/photo_card.dart';
@@ -24,7 +25,7 @@ class ReportPage extends StatefulWidget {
     required this.name,
     this.reaction,
     this.guest = false,
-    this.reportKey = operatorKey,
+    this.reportKey = Config.reportKey,
   });
 
   /// 화면에 보이던 그대로. 반응이면 원래 사진 위에 겹친 것이다.

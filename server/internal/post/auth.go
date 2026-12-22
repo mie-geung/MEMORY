@@ -198,6 +198,9 @@ func (s *Server) registering(h handler) http.HandlerFunc {
 
 // createDevice의 body는 확인을 마친 공개 열쇠다.
 func (s *Server) createDevice(_ http.ResponseWriter, r *http.Request, c caller, pub []byte) (any, error) {
+	if err := s.refuseBanned(c.uid); err != nil {
+		return nil, err
+	}
 	ctx := r.Context()
 	return nil, s.tx(ctx, func(tx *sql.Tx) error {
 		var install string
@@ -241,32 +244,41 @@ func (s *Server) claimDevice(_ http.ResponseWriter, r *http.Request, c caller, _
 func (s *Server) deleteMe(_ http.ResponseWriter, r *http.Request, c caller, _ []byte) (any, error) {
 	ctx := r.Context()
 	var gone []string
-	err := s.txAs(ctx, c, func(tx *sql.Tx) error {
-		blobs, err := column(ctx, tx, `SELECT id FROM blobs WHERE owner = ?1
-			UNION SELECT blob FROM messages WHERE recipient = ?1 AND blob IS NOT NULL`, c.uid)
-		if err != nil {
-			return err
-		}
-		if err := execAll(ctx, tx, c.uid,
-			"DELETE FROM devices WHERE uid = ?",
-			"DELETE FROM nonces WHERE uid = ?",
-			"DELETE FROM push_tokens WHERE uid = ?",
-			"DELETE FROM invites WHERE owner = ?1 OR accepted_by = ?1",
-			"DELETE FROM friends WHERE uid = ?1 OR friend = ?1",
-			"DELETE FROM blocks WHERE uid = ?1 OR blocked = ?1",
-			"DELETE FROM messages WHERE sender = ?1 OR recipient = ?1",
-			"DELETE FROM sent WHERE sender = ?1 OR recipient = ?1",
-			"DELETE FROM links WHERE owner = ?",
-			"DELETE FROM usage WHERE uid = ?"); err != nil {
-			return err
-		}
-		gone, err = dropUnused(ctx, tx, blobs)
+	err := s.txAs(ctx, c, func(tx *sql.Tx) (err error) {
+		gone, err = erase(ctx, tx, c.uid)
 		return err
 	})
-	if err == nil {
-		s.removeFiles(gone)
+	if err != nil {
+		return nil, err
 	}
-	return nil, err
+	s.removeFiles(gone)
+	if err := s.remember(c.uid); err != nil {
+		// 이미 지웠다. 백업으로 되돌릴 때만 필요한 기록이다.
+		s.log.Error("remember deleted failed", "error", err)
+	}
+	return nil, nil
+}
+
+func erase(ctx context.Context, tx *sql.Tx, uid string) ([]string, error) {
+	blobs, err := column(ctx, tx, `SELECT id FROM blobs WHERE owner = ?1
+		UNION SELECT blob FROM messages WHERE recipient = ?1 AND blob IS NOT NULL`, uid)
+	if err != nil {
+		return nil, err
+	}
+	if err := execAll(ctx, tx, uid,
+		"DELETE FROM devices WHERE uid = ?",
+		"DELETE FROM nonces WHERE uid = ?",
+		"DELETE FROM push_tokens WHERE uid = ?",
+		"DELETE FROM invites WHERE owner = ?1 OR accepted_by = ?1",
+		"DELETE FROM friends WHERE uid = ?1 OR friend = ?1",
+		"DELETE FROM blocks WHERE uid = ?1 OR blocked = ?1",
+		"DELETE FROM messages WHERE sender = ?1 OR recipient = ?1",
+		"DELETE FROM sent WHERE sender = ?1 OR recipient = ?1",
+		"DELETE FROM links WHERE owner = ?",
+		"DELETE FROM usage WHERE uid = ?"); err != nil {
+		return nil, err
+	}
+	return dropUnused(ctx, tx, blobs)
 }
 
 func (s *Server) putPushToken(_ http.ResponseWriter, r *http.Request, c caller, body []byte) (any, error) {

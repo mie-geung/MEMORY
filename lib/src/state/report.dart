@@ -3,15 +3,13 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
 
+import '../config.dart';
 import '../crypto/identity.dart';
 import '../data/file_store.dart';
 import '../models/photo_card.dart';
 import '../net/post_office.dart';
 import '../render/card_assets.dart';
 import '../render/side_painter.dart';
-
-/// 운영자가 신고를 여는 공개 열쇠. 빌드할 때 넣고, 비밀 열쇠는 운영자만 갖는다.
-const operatorKey = String.fromEnvironment('MEMORY_REPORT_KEY');
 
 /// 신고하는 까닭. 이름은 운영자의 도구가 아는 말이다.
 enum ReportReason { abuse, sexual, danger, spam, other }
@@ -32,7 +30,7 @@ Future<void> sendReport(
   required String name,
   required DateTime at,
   required ReportReason reason,
-  String key = operatorKey,
+  String key = Config.reportKey,
 }) async {
   if (key.isEmpty) throw const NoReports();
   final sodium = office.me.sodium;

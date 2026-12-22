@@ -330,6 +330,25 @@ Future<void> main() async {
       }
     }
 
+    test('가져온 뒤 서버에서 이어받기 전에도 지울 수 있다', () async {
+      final (a, _) = await _pair();
+      final uid = a.uid;
+      final file = await a.keeper.backup(_password, DateTime.now());
+      for (final name in ['이어받기 전', '서버에 이미 없음']) {
+        final c = await _bare(name);
+        c.wire.offline = true;
+        await c.keeper.restore(file, _password);
+        expect(c.uid, uid);
+        await expectLater(c.keeper.erase(), refused('offline'));
+        c.wire.offline = false;
+        await c.keeper.erase();
+        expect(c.friends.me, isNull);
+        // 같은 요청을 두 번 받지 않으려는 표시만 몇 분 남는다.
+        final left = await leftOnServer(uid);
+        expect(left.where((r) => !r.startsWith('nonces')), isEmpty);
+      }
+    });
+
     test('서버와 휴대폰에 아무것도 남지 않고, 새로 시작할 수 있다', () async {
       final (a, b) = await _pair();
       await a.throwTo([b], '원래');
@@ -631,15 +650,23 @@ Future<void> main() async {
   test('심한 욕설만 막는다', () {
     for (final bad in [
       '씨발', '씨1발', '야 이 병신아', '개새끼', '개 새끼야 개새끼', 'ㅅㅂ', '좆같네', //
-      'fuck you', 'FUUUCK', 'what the fucking', '느금마', '시발',
+      'fuck you',
+      'FUUUCK',
+      'what the fucking',
+      '느금마',
+      '시발',
+      '야이병신아',
+      '이병신',
+      '니애미', '창녀',
     ]) {
       expect(hasBadWords(bad), isTrue, reason: bad);
     }
     for (final fine in [
       '날씨 발표', '아저씨 발 조심', '시발점', '시발역에서 만나', '병신년', '강아지 새끼', //
       '아버지 발', '글씨 팔아요', 'Scunthorpe', 'class', '고등어 새 끼니', 'ㅅㄱ', '창녕', '안녕',
-      '니 애미', // 띄어 쓴 것은 놓칠 수 있다.
-    ].take(14)) {
+      '질병신고', '간병신청', '문병신청', '이병신고합니다', '언니에미안', '시발음',
+      '여기서 시발된', '유리창녀석', '언니에미안해',
+    ]) {
       expect(hasBadWords(fine), isFalse, reason: fine);
     }
   });

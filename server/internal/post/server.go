@@ -48,12 +48,16 @@ const (
 	uploadsAtOnce     = 5
 	// 아주 작은 것을 끝없이 맡겨 DB를 채우지 못하게 개수도 막는다.
 	maxBlobs = 500
+	// 받는 사람이 앱을 열지 않아도 한 친구가 우편함을 끝없이 채우지 못한다.
+	maxWaiting = 500
 
 	registersPerHour  = 10
 	requestsPerMinute = 600
 
 	minDiskFree = 0.20
 	backupsKept = 7
+
+	pushGrace = 3 * time.Second
 )
 
 // Config는 서버를 켤 때 정하는 것이다.
@@ -97,20 +101,23 @@ func (n LogNotifier) Notify(_ context.Context, platform, _ string, _ News) error
 }
 
 type Server struct {
-	cfg      Config
-	dir      string
-	lock     *os.File
-	db       *sql.DB
-	log      *slog.Logger
-	now      func() time.Time
-	diskFree func() (float64, error)
-	requests *ipLimit
-	register *ipLimit
-	mu       sync.Mutex
-	uploads  map[string]int // 사람마다 지금 올리고 있는 꾸러미 수
-	pushes   chan push
-	pushed   chan struct{}
-	handler  http.Handler
+	cfg       Config
+	dir       string
+	lock      *os.File
+	db        *sql.DB
+	log       *slog.Logger
+	now       func() time.Time
+	diskFree  func() (float64, error)
+	requests  *ipLimit
+	register  *ipLimit
+	mu        sync.Mutex
+	uploads   map[string]int // 사람마다 지금 올리고 있는 꾸러미 수
+	pushes    chan push
+	pushed    chan struct{}
+	deletedMu sync.Mutex // 지운 이름표를 적는 파일
+	pushCtx   context.Context
+	stopPush  context.CancelFunc
+	handler   http.Handler
 }
 
 func New(cfg Config) (*Server, error) {
@@ -132,6 +139,10 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := swapRestored(cfg.Dir, cfg.Now()); err != nil {
+		lock.Close()
+		return nil, err
+	}
 	db, err := openDB(filepath.Join(cfg.Dir, "memory.db"))
 	if err != nil {
 		lock.Close()
@@ -145,20 +156,24 @@ func New(cfg Config) (*Server, error) {
 		pushes:   make(chan push, 1000),
 		pushed:   make(chan struct{}),
 	}
-	if err := s.reconcile(context.Background()); err != nil {
+	if err := errors.Join(s.eraseAgain(context.Background()), s.reconcile(context.Background())); err != nil {
 		db.Close()
 		lock.Close()
 		return nil, err
 	}
 	s.handler = s.routes()
+	s.pushCtx, s.stopPush = context.WithCancel(context.Background())
 	go s.push()
 	return s, nil
 }
 
-// Close는 요청을 모두 끝낸 뒤에 부른다.
+// Close는 요청을 모두 끝낸 뒤에 부른다. 줄에 선 알림은 [pushGrace]까지만 보내고 나머지는
+// 버린다. 앱을 열면 어차피 우편함을 본다.
 func (s *Server) Close() error {
 	close(s.pushes)
+	defer time.AfterFunc(pushGrace, s.stopPush).Stop()
 	<-s.pushed
+	s.stopPush()
 	return errors.Join(s.db.Close(), s.lock.Close())
 }
 

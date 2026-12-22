@@ -368,7 +368,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('동작 줄이기가 켜져 있으면 바로 끝 모습이다', (tester) async {
+    testWidgets('동작 줄이기가 켜져 있으면 바로 끝 모습이고, 누르면 하나씩 나타난다', (tester) async {
       tester.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(reduceMotion: true);
       addTearDown(
@@ -378,6 +378,12 @@ void main() {
       expect(playing, findsNothing);
       await tester.tap(find.text('뒷면'));
       await settle(tester);
+      expect(playing, findsNothing);
+      // 직접 누르면 움직이지 않고 하나씩 나타난다.
+      await tester.tap(find.text('다시 보기'));
+      await tester.pump();
+      expect(playing, findsOneWidget);
+      await tester.pumpAndSettle();
       expect(playing, findsNothing);
     });
 

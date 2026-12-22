@@ -168,7 +168,7 @@
   "sentDone": "Sent",
   "notifyTitle": "Want to know when a photo arrives?",
   "notifyBody": "We’ll tell you when a friend sends a photo\nor accepts your invite.\nYou can turn this off anytime in Settings.",
-  "notifySample": "A friend sent you a photo",
+  "notifySample": "A friend threw you a photo",
   "notifyOn": "Turn on notifications",
   "willSend": "It’ll send when you’re online",
   "sendWhenRoom": "Sends when there’s room",
@@ -474,5 +474,17 @@
     }
   },
   "badWords": "It has strong language, so it can’t be sent. Please change the text.",
-  "reactionsHeavy": "This photo is full of reactions. Keep going with a new photo."
+  "reactionsHeavy": "This photo is full of reactions. Keep going with a new photo.",
+  "colorBlack": "Black",
+  "colorWhite": "White",
+  "colorGray": "Gray",
+  "colorRed": "Red",
+  "colorOrange": "Orange",
+  "colorGreen": "Green",
+  "colorBlue": "Blue",
+  "colorPurple": "Purple",
+  "colorCustom": "Custom color",
+  "needsUpdate": "Something arrived that needs a newer version of the app",
+  "agreeByStarting": "By starting, you agree to these",
+  "undoFailed": "Couldn’t undo. Free up some storage and try again."
 }

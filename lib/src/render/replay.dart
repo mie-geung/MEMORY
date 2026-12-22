@@ -37,6 +37,23 @@ class ReplayPlan {
     ], Duration(milliseconds: total.round()));
   }
 
+  /// '동작 줄이기'에서 쓰는 시간표. 움직이지 않고 하나씩 그 자리에 나타난다.
+  factory ReplayPlan.still(List<CardItem> items) {
+    final count = items.where((i) => i is! UnknownItem).length;
+    if (count == 0) {
+      return ReplayPlan._([
+        for (final _ in items) const _Step(0, 0, null),
+      ], Duration.zero);
+    }
+    final gap = math.min(_appear, _longest / (count + 1));
+    var shown = 0;
+    return ReplayPlan._([
+      for (final item in items)
+        _Step(gap * (item is UnknownItem ? shown : ++shown), 0, null),
+    ], Duration(milliseconds: (gap * (count + 1)).ceil()));
+  }
+
+  static const _appear = 400.0;
   static const _longest = 5000.0;
   static const _shortest = 1200.0;
 

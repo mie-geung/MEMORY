@@ -346,6 +346,12 @@ func (s *Server) Sweep(ctx context.Context) error {
 	if err := s.removeOrphans(ctx, now.Add(-unusedBlobAge)); err != nil {
 		return err
 	}
+	if err := s.forgetDeleted(); err != nil {
+		return err
+	}
+	if err := s.dropCopy(now.Add(-copyAge)); err != nil {
+		return err
+	}
 	if free, err := s.diskFree(); err == nil && free < minDiskFree {
 		s.log.Error("disk is almost full: new uploads are refused")
 	}
@@ -408,18 +414,7 @@ func (s *Server) Backup(ctx context.Context) error {
 			return err
 		}
 	}
-	tmp := path + ".tmp"
-	defer os.Remove(tmp) // 디스크가 차서 실패하면 반쪽 사본이 자리를 더 차지하지 않게 한다.
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", tmp); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		return err
-	}
-	if err := syncPath(tmp); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := copyDB(ctx, s.db, path); err != nil {
 		return err
 	}
 	// 이름에 날짜가 있어 이름 순서가 곧 오래된 순서다.
@@ -432,6 +427,66 @@ func (s *Server) Backup(ctx context.Context) error {
 			return err
 		}
 		all = all[1:]
+	}
+	return nil
+}
+
+// copyDB는 켜져 있는 DB의 온전한 사본을 만든다. 다 만든 뒤에만 [path]에 둔다.
+func copyDB(ctx context.Context, db *sql.DB, path string) error {
+	tmp := path + ".tmp"
+	defer os.Remove(tmp) // 디스크가 차서 실패하면 반쪽 사본이 자리를 더 차지하지 않게 한다.
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", tmp); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, 0o600); err != nil {
+		return err
+	}
+	if err := syncPath(tmp); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// 운영자가 신고를 바로 보려고 만드는 사본. 날마다 만드는 백업과 따로 두어 그 수를 줄이지 않고,
+// 하루가 지나면 지운다.
+const (
+	copyFile = "copy.db"
+	copyAge  = 24 * time.Hour
+)
+
+// Copy는 지금의 DB를 [dir]의 copy.db로 옮겨 적는다. 서버가 켜져 있어도 된다.
+func Copy(ctx context.Context, dir string) error {
+	from := filepath.Join(dir, "memory.db")
+	if _, err := os.Stat(from); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(from)+"?mode=ro&_pragma=busy_timeout(10000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	path := filepath.Join(dir, copyFile)
+	// 만들다 꺼져서 남은 반쪽이 있으면 새로 만들지 못한다.
+	if err := os.Remove(path + ".tmp"); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return copyDB(ctx, db, path)
+}
+
+// dropCopy는 [before]보다 오래된 사본을 지운다. 지운 내용이 오래 남지 않게 한다.
+func (s *Server) dropCopy(before time.Time) error {
+	for _, name := range []string{copyFile, copyFile + ".tmp"} {
+		path := filepath.Join(s.dir, name)
+		info, err := os.Stat(path)
+		if os.IsNotExist(err) || err == nil && info.ModTime().After(before) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
 	}
 	return nil
 }

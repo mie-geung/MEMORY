@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memory/src/app.dart';
 import 'package:memory/src/crypto/identity.dart';
+import 'package:memory/src/l10n/app_localizations.dart';
 import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/screens/backup_page.dart';
 import 'package:memory/src/screens/home_page.dart';
@@ -506,5 +507,36 @@ void main() {
     await settle(tester);
     await shows(tester, find.text('이 이름은 쓸 수 없어요'));
     await shows(tester, find.byType(TextField));
+  });
+
+  testWidgets('시작하면 동의하는 글은 주소가 있을 때만 나오고, 누르면 열린다', (tester) async {
+    final opened = <String>[];
+    answer(const MethodChannel('plugins.flutter.io/url_launcher'), (call) {
+      opened.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    Future<void> put(TermsLine line) => tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ko'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: line),
+      ),
+    );
+    await put(const TermsLine());
+    expect(find.byType(Text), findsNothing);
+    await put(
+      const TermsLine(
+        terms: 'https://memory.example/terms',
+        privacy: 'https://memory.example/privacy',
+      ),
+    );
+    await tester.tap(find.text('이용 약관'));
+    await tester.tap(find.text('개인정보 처리방침'));
+    await tester.pump();
+    expect(opened, [
+      'https://memory.example/terms',
+      'https://memory.example/privacy',
+    ]);
   });
 }
