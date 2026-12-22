@@ -280,6 +280,111 @@ Future<void> main() async {
     });
   });
 
+  group('서버와 초대한 사람이 짜고 이미 친구인 사람인 척하면', () {
+    late _Phone a, minji, evil;
+    late Identity minjiKey, evilKey;
+
+    Friend known() => a.friends.friends.single;
+
+    setUp(() async {
+      a = await _phone('가');
+      minji = await _phone('민지');
+      evil = await _phone('악당');
+      minjiKey = Identity.decode(sodium, minji.keys.value!);
+      evilKey = Identity.decode(sodium, evil.keys.value!);
+      await _befriend(a, minji);
+    });
+
+    /// 민지의 이름표에 악당의 잠금용 열쇠를 붙인 소개.
+    String forged(Uint8List secret, String use) => base64.encode(
+      Intro(
+        name: '민지',
+        signPublic: minjiKey.signPublic,
+        boxPublic: evilKey.boxPublic,
+      ).seal(evilKey, secret, use),
+    );
+
+    test('링크를 열어도 열쇠가 바뀌지 않는다', () async {
+      final link = await evil.invite();
+      a.wire.change = (path, json) => path.startsWith('/v1/invites/')
+          ? {
+              ...json,
+              'owner': minjiKey.uid,
+              'sealed': forged(link.secret, Intro.forInvite),
+            }
+          : json;
+      await expectLater(a.friends.read(link), _refused(Friends.brokenInvite));
+      expect(known().boxPublic, minjiKey.boxPublic);
+    });
+
+    test('내 초대를 민지인 척 수락해도 열쇠가 바뀌지 않는다', () async {
+      final link = await a.invite();
+      await evil.friends.accept(await evil.friends.read(link));
+      a.wire.change = (path, json) => path == '/v1/inbox'
+          ? {
+              ...json,
+              'items': [
+                for (final Map<String, dynamic> i in json['items'] as List)
+                  {
+                    ...i,
+                    'from': minjiKey.uid,
+                    'sealed': forged(link.secret, Intro.forAccept(link.id)),
+                  },
+              ],
+            }
+          : json;
+      await a.friends.sync();
+      expect(known().boxPublic, minjiKey.boxPublic);
+    });
+
+    test('민지가 진짜로 쓴 소개를 다른 링크에 옮겨도 열리지 않는다', () async {
+      final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
+      final use = utf8.encode(Intro.forInvite);
+      final real = await minji.invite();
+      final sealed = base64.decode(await _sealedOf(real.id, evil));
+      final link = await evil.invite();
+      final nonce = sealed.sublist(0, aead.nonceBytes);
+      final moved = aead.encrypt(
+        message: aead.decrypt(
+          cipherText: sealed.sublist(aead.nonceBytes),
+          nonce: nonce,
+          key: sodium.secureCopy(real.secret),
+          additionalData: use,
+        ),
+        nonce: nonce,
+        key: sodium.secureCopy(link.secret),
+        additionalData: use,
+      );
+      expect(
+        () => Intro.open(
+          sodium,
+          Uint8List.fromList([...nonce, ...moved]),
+          link.secret,
+          Intro.forInvite,
+          uid: minjiKey.uid,
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  test('우편함의 답이 이상하면 연결되지 않은 것으로 본다', () async {
+    final a = await _phone('가');
+    for (final item in [
+      {'id': '1', 'kind': 'accept', 'mid': 3},
+      {'id': 1, 'kind': 'accept', 'mid': 'x'},
+      'text',
+    ]) {
+      a.wire.change = (path, json) => path == '/v1/inbox'
+          ? {
+              'items': [item],
+              'more': false,
+            }
+          : json;
+      await expectLater(a.friends.sync(), _refused(PostError.offline));
+    }
+  });
+
   test('비밀 값이 틀린 링크는 열리지 않는다', () async {
     final a = await _phone('가');
     final b = await _phone('나');
@@ -480,6 +585,29 @@ Future<void> main() async {
       expect(a.names, ['나']);
     });
 
+    test('새로 시작하다 꺼져도 새 열쇠와 옛 친구가 섞이지 않는다', () async {
+      final a = await _phone('가');
+      final b = await _phone('나');
+      await _befriend(a, b);
+      a.keys.value = null;
+      await a.reopen();
+      // 열쇠를 저장하려는 때 기록에는 이미 옛 친구가 없어야 한다.
+      a.keys.locked = true;
+      await expectLater(
+        a.friends.start(a.friends.me!),
+        throwsA(isA<PlatformException>()),
+      );
+      a.keys.locked = false;
+      await a.reopen();
+      expect(a.friends.keyLost, isTrue);
+      expect(a.names, isEmpty);
+      // 열쇠까지 저장하고 꺼졌다.
+      a.keys.value = Identity.create(sodium).encode();
+      await a.reopen();
+      expect(a.friends.ready, isTrue);
+      expect(a.names, isEmpty);
+    });
+
     test('비밀 열쇠는 기록 파일에 없다', () async {
       final a = await _phone('가');
       await a.invite();
@@ -504,14 +632,36 @@ Future<void> main() async {
     );
     Intro open(Intro i, {String use = Intro.forInvite}) => Intro.open(
       sodium,
-      i.seal(sodium, secret, Intro.forInvite),
+      i.seal(me, secret, Intro.forInvite),
       secret,
       use,
       uid: me.uid,
     );
     expect(open(intro(name: ' 가\u202E\n나 ')).name, '가 나');
     expect(open(intro(name: '가' * 500)).name, '가' * maxNameLength);
-    expect(() => open(intro(name: '\u200B \n')), throwsFormatException);
+    for (final empty in [
+      '\u200B \n',
+      '\u200D',
+      '\u3164\u115F\u1160\uFFA0',
+      '\u00AD\u2800',
+      '\u0301\uFE0F',
+    ]) {
+      expect(() => open(intro(name: empty)), throwsFormatException);
+    }
+    for (final kept in [
+      '👨‍👩‍👧‍👦',
+      '👩🏽‍❤️‍💋‍👨🏿',
+      '🏴󠁧󠁢󠁳󠁣󠁴󠁿',
+      'नमस्ते',
+      'é',
+    ]) {
+      expect(open(intro(name: kept)).name, kept);
+    }
+    expect(
+      open(intro(name: '가${'\u0301' * 3000}')).name.length,
+      lessThan(20),
+      reason: '한 글자에 기호를 끝없이 붙일 수 없다',
+    );
     expect(
       () => open(intro(), use: Intro.forAccept('x')),
       throwsFormatException,
@@ -521,7 +671,7 @@ Future<void> main() async {
     for (final bad in [huge, Uint8List(100), photo.sublist(0, 20)]) {
       expect(open(intro(photo: bad)).photo, isNull);
     }
-    final sealed = intro().seal(sodium, secret, Intro.forInvite);
+    final sealed = intro().seal(me, secret, Intro.forInvite);
     for (final cut in [0, 10, 39, sealed.length - 1]) {
       expect(
         () => Intro.open(

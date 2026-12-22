@@ -11,6 +11,9 @@ import 'identity.dart';
 ///
 /// 상대의 열쇠는 언제나 이 안에 든 것을 믿는다. 비밀 값은 링크의 # 뒤에만 있어
 /// 서버가 모르므로, 서버가 열쇠를 바꿔치기할 수 없다.
+///
+/// 이름표는 서명용 열쇠로만 셈한다. 그래서 나머지 내용도 그 열쇠로 서명한다.
+/// 서명이 없으면 초대를 만든 사람이 남의 이름표에 자기 잠금용 열쇠를 붙일 수 있다.
 class Intro {
   const Intro({
     required this.name,
@@ -32,7 +35,28 @@ class Intro {
   static const forInvite = 'memory-invite-v1';
   static String forAccept(String inviteId) => 'memory-accept-v1 $inviteId';
 
-  Uint8List seal(Sodium sodium, Uint8List secret, String use) {
+  /// 서명하는 글. 비밀 값도 넣어서, 받은 소개를 다른 초대에 옮겨 쓸 수 없다.
+  static String _signed(
+    Sodium sodium,
+    Uint8List secret,
+    String use,
+    String intro,
+  ) => [
+    'memory-intro-v1',
+    use,
+    encodeId(sodium.crypto.genericHash(message: secret, outLen: 32)),
+    intro,
+  ].join('\n');
+
+  /// [me]는 이 소개의 주인이다.
+  Uint8List seal(Identity me, Uint8List secret, String use) {
+    final sodium = me.sodium;
+    final intro = jsonEncode({
+      'name': name,
+      'sign': encodeId(signPublic),
+      'box': encodeId(boxPublic),
+      if (photo case final photo?) 'photo': base64.encode(photo),
+    });
     final aead = sodium.crypto.aeadXChaCha20Poly1305IETF;
     final nonce = sodium.randombytes.buf(aead.nonceBytes);
     final sealed = _withKey(
@@ -42,10 +66,8 @@ class Intro {
         message: utf8.encode(
           jsonEncode({
             'v': 1,
-            'name': name,
-            'sign': encodeId(signPublic),
-            'box': encodeId(boxPublic),
-            if (photo case final photo?) 'photo': base64.encode(photo),
+            'intro': intro,
+            'signature': encodeId(me.sign(_signed(sodium, secret, use, intro))),
           }),
         ),
         nonce: nonce,
@@ -56,7 +78,8 @@ class Intro {
     return Uint8List.fromList([...nonce, ...sealed]);
   }
 
-  /// 비밀 값이 맞고, 안에 든 열쇠의 이름표가 서버가 말한 [uid]와 같을 때만 연다.
+  /// 비밀 값이 맞고, 안에 든 열쇠의 이름표가 서버가 말한 [uid]와 같고, 그 열쇠로
+  /// 서명했을 때만 연다.
   /// 아니면 [FormatException].
   static Intro open(
     Sodium sodium,
@@ -84,9 +107,17 @@ class Intro {
     } on SodiumException {
       throw const FormatException('Does not open');
     }
-    if (jsonDecode(utf8.decode(plain))
+    final (text, signature) = switch (jsonDecode(utf8.decode(plain))) {
+      {
+        'v': 1,
+        'intro': final String intro,
+        'signature': final String signature,
+      } =>
+        (intro, decodeId(signature, sodium.crypto.sign.bytes)),
+      _ => throw const FormatException('Unknown intro'),
+    };
+    if (jsonDecode(text)
         case {
-              'v': 1,
               'name': final String name,
               'sign': final String sign,
               'box': final String box,
@@ -96,6 +127,13 @@ class Intro {
       final signPublic = decodeId(sign, 32);
       if (clean.isEmpty || uidOf(sodium, signPublic) != uid) {
         throw const FormatException('Wrong person');
+      }
+      if (!sodium.crypto.sign.verifyDetached(
+        message: utf8.encode(_signed(sodium, secret, use, text)),
+        signature: signature,
+        publicKey: signPublic,
+      )) {
+        throw const FormatException('Not signed by its owner');
       }
       return Intro(
         name: clean,

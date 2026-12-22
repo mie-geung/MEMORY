@@ -22,17 +22,18 @@ class FriendRepository {
     _ => null,
   };
 
-  /// 새 이름표로 시작한다. 옛 이름표로 맺은 친구와 초대는 더는 쓸 수 없다.
-  Future<void> start(Me me) => _db.transaction((txn) async {
+  /// 옛 이름표로 맺은 친구와 초대를 끝낸다. 새 이름표로는 쓸 수 없다.
+  Future<void> endAll() => _db.transaction((txn) async {
     await txn.update('friends', {'state': FriendState.ended.name});
     await txn.delete('invites');
     await txn.delete('accepts');
-    await txn.insert('me', {
-      'id': 1,
-      'name': me.name,
-      'photo': me.photo,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
   });
+
+  Future<void> setMe(Me me) => _db.insert('me', {
+    'id': 1,
+    'name': me.name,
+    'photo': me.photo,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   /// 끊거나 차단한 사람까지 모두. 최근에 주고받은 사람부터.
   Future<List<Friend>> friends() async => [

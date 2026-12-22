@@ -73,7 +73,8 @@ class MemoryKeyStore implements KeyStore {
       locked ? throw PlatformException(code: 'locked') : value;
 
   @override
-  Future<void> write(String v) async => value = v;
+  Future<void> write(String v) async =>
+      locked ? throw PlatformException(code: 'locked') : value = v;
 
   @override
   Future<void> delete() async => value = null;

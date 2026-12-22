@@ -52,7 +52,7 @@ void main() {
       name: name,
       signPublic: me.signPublic,
       boxPublic: me.boxPublic,
-    ).seal(sodium, secret, use),
+    ).seal(me, secret, use),
   );
 
   Future<void> open() async {
@@ -297,7 +297,7 @@ void main() {
               name: '민지',
               signPublic: minji.signPublic,
               boxPublic: minji.boxPublic,
-            ).seal(sodium, invite.link.secret, Intro.forAccept(link.id)),
+            ).seal(minji, invite.link.secret, Intro.forAccept(link.id)),
           ),
         },
       ],
