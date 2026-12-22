@@ -39,10 +39,11 @@ func (s *Server) createBlob(_ http.ResponseWriter, r *http.Request, c caller, bo
 	out := created{ID: newID()}
 	return out, s.txAs(ctx, c, func(tx *sql.Tx) error {
 		var stored int64
-		if err := tx.QueryRowContext(ctx, "SELECT coalesce(sum(size), 0) FROM blobs WHERE owner = ?", c.uid).Scan(&stored); err != nil {
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT coalesce(sum(size), 0), count(*) FROM blobs WHERE owner = ?", c.uid).Scan(&stored, &count); err != nil {
 			return err
 		}
-		if stored+in.Size > maxStored {
+		if stored+in.Size > maxStored || count >= maxBlobs {
 			return errStorageFull
 		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO blobs (id, owner, size, sha256, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -51,10 +52,12 @@ func (s *Server) createBlob(_ http.ResponseWriter, r *http.Request, c caller, bo
 	})
 }
 
+// checkDisk는 디스크가 거의 찼으면 새로 맡는 일을 거절한다.
+// 받았음과 지우기는 자리를 비우는 일이라 막지 않는다.
 func (s *Server) checkDisk() error {
 	free, err := s.diskFree()
 	if err == nil && free < minDiskFree {
-		s.log.Error("disk is almost full: upload refused")
+		s.log.Error("disk is almost full: new mail refused")
 		err = errServerFull
 	}
 	return err
@@ -267,6 +270,9 @@ func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, 
 		if len(fresh) == 0 {
 			return nil
 		}
+		if err := s.checkDisk(); err != nil {
+			return err
+		}
 		if err := s.spend(ctx, tx, c.uid, "send", 1, sendsPerDay); err != nil {
 			return err
 		}
@@ -391,6 +397,9 @@ func (s *Server) createLink(_ http.ResponseWriter, r *http.Request, c caller, bo
 		if err := ownBlob(ctx, tx, in.Blob, c.uid); err != nil {
 			return err
 		}
+		if err := s.checkDisk(); err != nil {
+			return err
+		}
 		if err := s.spend(ctx, tx, c.uid, "send", 1, sendsPerDay); err != nil {
 			return err
 		}
@@ -426,6 +435,9 @@ func (s *Server) deleteLink(_ http.ResponseWriter, r *http.Request, c caller, _ 
 
 // getLinkBlob은 링크를 아는 앱 사용자에게 준다. 지운 링크와 끝난 링크는 똑같이 '끝남'이다.
 func (s *Server) getLinkBlob(w http.ResponseWriter, r *http.Request, c caller, _ []byte) (any, error) {
+	if r.Method != http.MethodGet {
+		return nil, errBadRequest // GET 주소는 HEAD도 받는다. 받지도 않고 횟수만 쓰게 하지 않는다.
+	}
 	id, err := pathID(r, "id")
 	if err != nil {
 		return nil, err
@@ -453,6 +465,9 @@ func (s *Server) createReport(_ http.ResponseWriter, r *http.Request, c caller, 
 	}
 	var in blobRef
 	if err := decode(body, &in); err != nil {
+		return nil, err
+	}
+	if err := s.checkDisk(); err != nil {
 		return nil, err
 	}
 	ctx := r.Context()

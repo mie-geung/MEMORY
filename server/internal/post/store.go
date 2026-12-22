@@ -111,6 +111,17 @@ CREATE TABLE usage (
 `}
 
 func openDB(path string) (*sql.DB, error) {
+	// 이 서버만 읽게 한다. -wal과 -shm은 SQLite가 이 파일의 권한을 따라 만든다.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, 0o600); err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+	}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+strings.Join([]string{
 		"_txlock=immediate",
 		"_pragma=busy_timeout(10000)",
@@ -398,6 +409,7 @@ func (s *Server) Backup(ctx context.Context) error {
 		}
 	}
 	tmp := path + ".tmp"
+	defer os.Remove(tmp) // 디스크가 차서 실패하면 반쪽 사본이 자리를 더 차지하지 않게 한다.
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", tmp); err != nil {
 		return err
 	}
