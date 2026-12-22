@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -18,12 +19,14 @@ import 'package:memory/src/data/mail_repository.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/screens/arrived_page.dart';
+import 'package:memory/src/screens/editor_page.dart';
 import 'package:memory/src/screens/send_page.dart';
 import 'package:memory/src/screens/viewer_page.dart';
 import 'package:memory/src/state/friends.dart';
 import 'package:memory/src/state/library.dart';
 import 'package:memory/src/state/mail.dart';
 import 'package:memory/src/widgets/card_thumb.dart';
+import 'package:memory/src/widgets/common.dart';
 import 'package:memory/src/widgets/editor_canvas.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -271,6 +274,45 @@ void main() {
     expect(me.library.deliveriesOf(card.id), isEmpty);
     expect(find.text('보내기'), findsOneWidget);
     expect(find.text('꾸미기'), findsOneWidget);
+  });
+
+  testWidgets('저장된 사진을 꾸미다가 닫기, 완료, 뒤로 가기로 나온다', (tester) async {
+    await tester.runAsync(me.card);
+    await show(tester);
+    await tester.tap(find.byType(CardThumb).first);
+    await settle(tester);
+    for (final leave in <Future<void> Function()>[
+      () => tap(tester, '닫기'),
+      () => tap(tester, '완료'),
+      () async {
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+      },
+    ]) {
+      await tap(tester, '꾸미기');
+      expect(find.byType(EditorCanvas), findsOneWidget);
+      await tester.drag(find.byType(EditorCanvas), const Offset(60, 60));
+      await settle(tester);
+      await leave();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(EditorCanvas), findsNothing);
+      expect(find.byType(ViewerPage), findsOneWidget);
+    }
+    // 꾸미는 도중 도착 화면이 위에 열려도 자기 화면만 닫는다.
+    await tap(tester, '꾸미기');
+    final editor = tester.state(find.byType(EditorPage));
+    unawaited(
+      Navigator.push(
+        editor.context,
+        MaterialPageRoute<void>(builder: (_) => const Text('도착')),
+      ),
+    );
+    await settle(tester);
+    closePage(editor.context, false);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('도착'), findsOneWidget);
+    expect(find.byType(EditorPage, skipOffstage: false), findsNothing);
   });
 
   testWidgets('받을 사람이 없으면 밀어도 보내지 않는다', (tester) async {

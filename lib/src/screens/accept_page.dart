@@ -53,7 +53,7 @@ class _AcceptPageState extends State<AcceptPage> {
         context,
         AppLocalizations.of(context).friendNow(invitation.intro.name),
       );
-      closePage<void>(context);
+      closePage(context);
     } on PostError catch (e) {
       if (!mounted) return;
       setState(() {

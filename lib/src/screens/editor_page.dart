@@ -123,13 +123,13 @@ class _EditorPageState extends State<EditorPage>
       final leave = await _askLeave();
       if (!mounted) return;
       _closing = false;
-      if (leave) closePage<bool>(context);
+      if (leave) closePage(context);
       return;
     }
     if (!identical(_c.card, widget.card)) {
       unawaited(_library.writePreview(_c.card, _assets));
     }
-    closePage<bool>(context, finished);
+    closePage(context, finished);
   }
 
   /// 저장 공간이 없어 저장이 안 될 때도 화면에 갇히지 않게 묻는다.

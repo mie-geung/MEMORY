@@ -185,7 +185,7 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
       HapticFeedback.mediumImpact();
       await _throw.animateTo(1);
       await Future<void>.delayed(_hold);
-      if (mounted) closePage<String>(context, mid);
+      if (mounted) closePage(context, mid);
       return;
     } on TooBig {
       if (mounted) showMessage(context, l.tooBig);

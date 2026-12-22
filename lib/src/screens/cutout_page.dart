@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../data/file_store.dart';
 import '../data/object_cutter.dart';
-import '../models/photo_card.dart';
 import '../render/card_assets.dart';
 import '../render/cutout.dart';
 import '../render/side_painter.dart' show drawDashed;
@@ -71,7 +70,7 @@ class _CutoutPageState extends State<CutoutPage> {
     } on Exception {
       if (!mounted) return;
       showMessage(context, AppLocalizations.of(context).photoFailed);
-      closePage<Cutout>(context);
+      closePage(context);
     }
   }
 
@@ -180,7 +179,7 @@ class _CutoutPageState extends State<CutoutPage> {
           ? await renderObject(object.image, _view, object.area)
           : await renderCutout(photo, _view, path!);
       final cutout = await library.addCutout(result.png, result.size);
-      if (mounted) closePage<Cutout>(context, cutout);
+      if (mounted) closePage(context, cutout);
     } on Exception {
       if (!mounted) return;
       setState(() => _saving = false);
