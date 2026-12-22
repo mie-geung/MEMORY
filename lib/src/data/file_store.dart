@@ -1,0 +1,113 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../models/photo_card.dart';
+import '../render/card_assets.dart' show decodeImage;
+
+/// 사진과 오린 사진 파일을 두는 폴더. 밖에서는 파일 이름만 다룬다.
+class FileStore {
+  FileStore(this.root);
+
+  final Directory root;
+
+  static Future<FileStore> open() async {
+    final docs = await getApplicationDocumentsDirectory();
+    return FileStore(
+      await Directory(p.join(docs.path, 'images')).create(recursive: true),
+    );
+  }
+
+  File file(String name) => File(p.join(root.path, name));
+
+  /// 고른 사진을 줄여서 새 JPEG로 저장한다. 원본 파일은 옮기지 않으므로
+  /// 촬영 위치 같은 숨은 정보가 남지 않는다.
+  Future<String> importPhoto(String path, String id) async {
+    final name = 'photo_$id.jpg';
+    final image = await decodeImage(
+      await File(path).readAsBytes(),
+      longSide: photoLongSide,
+    );
+    try {
+      await _writeJpeg(name, image, 85);
+    } finally {
+      image.dispose();
+    }
+    return name;
+  }
+
+  static const photoLongSide = 2048;
+
+  /// 홈에 쓰는 미리보기. 같은 카드의 옛 미리보기는 지운다.
+  Future<void> writePreview(CardInfo card, ui.Image image) async {
+    await _writeJpeg(card.previewFile, image, 82);
+    await removePreviews(card, except: card.previewFile);
+  }
+
+  Future<void> removePreviews(CardInfo card, {String? except}) async {
+    await for (final entry in root.list()) {
+      final name = p.basename(entry.path);
+      if (name.startsWith(card.previewPrefix) && name != except) {
+        await entry.delete();
+      }
+    }
+  }
+
+  Future<void> _writeJpeg(String name, ui.Image image, int quality) async {
+    final pixels = await image.toByteData();
+    if (pixels == null) throw const FormatException('Unreadable image');
+    final jpeg = await compute(_encodeJpeg, (
+      pixels: pixels.buffer.asUint8List(),
+      width: image.width,
+      height: image.height,
+      quality: quality,
+    ));
+    await _writeSafely(name, jpeg);
+  }
+
+  /// 다 쓴 뒤에 이름을 붙인다. 도중에 꺼져도 반쪽짜리 파일이 남지 않는다.
+  Future<void> _writeSafely(String name, Uint8List bytes) async {
+    final temp = file('$name.tmp');
+    await temp.writeAsBytes(bytes, flush: true);
+    await temp.rename(file(name).path);
+  }
+
+  Future<String> writeCutout(Uint8List png, String id) async {
+    final name = 'cutout_$id.png';
+    await _writeSafely(name, png);
+    return name;
+  }
+
+  /// 어떤 카드도 쓰지 않는 사진과 미리보기를 지운다. 앱을 켤 때만 부른다.
+  Future<void> removeUnused(List<CardInfo> cards) async {
+    final used = {
+      for (final c in cards) ...[c.photo, c.previewFile],
+    };
+    await for (final entry in root.list()) {
+      final name = p.basename(entry.path);
+      if (entry is File &&
+          !used.contains(name) &&
+          (name.startsWith('photo_') ||
+              name.startsWith('preview_') ||
+              name.endsWith('.tmp'))) {
+        await entry.delete();
+      }
+    }
+  }
+}
+
+Uint8List _encodeJpeg(
+  ({Uint8List pixels, int width, int height, int quality}) a,
+) => img.encodeJpg(
+  img.Image.fromBytes(
+    width: a.width,
+    height: a.height,
+    bytes: a.pixels.buffer,
+    numChannels: 4,
+  ),
+  quality: a.quality,
+);

@@ -98,11 +98,233 @@ abstract class AppLocalizations {
     Locale('ko'),
   ];
 
+  /// No description provided for @homeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos'**
+  String get homeTitle;
+
+  /// No description provided for @recent.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get recent;
+
+  /// No description provided for @draftBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Draft'**
+  String get draftBadge;
+
   /// No description provided for @emptyTitle.
   ///
   /// In en, this message translates to:
   /// **'Write on the back of a photo'**
   String get emptyTitle;
+
+  /// No description provided for @emptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick one, turn it over, and write anywhere.'**
+  String get emptyBody;
+
+  /// No description provided for @pickPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a photo'**
+  String get pickPhoto;
+
+  /// No description provided for @takePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get takePhoto;
+
+  /// No description provided for @fromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose from library'**
+  String get fromLibrary;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @redo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get redo;
+
+  /// No description provided for @flip.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn over'**
+  String get flip;
+
+  /// No description provided for @pen.
+  ///
+  /// In en, this message translates to:
+  /// **'Pen'**
+  String get pen;
+
+  /// No description provided for @text.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get text;
+
+  /// No description provided for @paste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a photo'**
+  String get paste;
+
+  /// No description provided for @color.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get color;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get deleted;
+
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'See back'**
+  String get back;
+
+  /// No description provided for @front.
+  ///
+  /// In en, this message translates to:
+  /// **'See front'**
+  String get front;
+
+  /// No description provided for @edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Decorate'**
+  String get edit;
+
+  /// No description provided for @hintText.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap anywhere to write'**
+  String get hintText;
+
+  /// No description provided for @hintTransform.
+  ///
+  /// In en, this message translates to:
+  /// **'Use two fingers to turn, resize and move'**
+  String get hintTransform;
+
+  /// No description provided for @hintPen.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to pick a color next to your finger'**
+  String get hintPen;
+
+  /// No description provided for @hintWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep sliding up or down for thickness'**
+  String get hintWidth;
+
+  /// No description provided for @cutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cut out'**
+  String get cutTitle;
+
+  /// No description provided for @cutFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get cutFree;
+
+  /// No description provided for @cutCircle.
+  ///
+  /// In en, this message translates to:
+  /// **'Circle'**
+  String get cutCircle;
+
+  /// No description provided for @cutSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Square'**
+  String get cutSquare;
+
+  /// No description provided for @cutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutouts are kept so you can use them again'**
+  String get cutHint;
+
+  /// No description provided for @cutPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get cutPaste;
+
+  /// No description provided for @photoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open that photo. Please try another one.'**
+  String get photoFailed;
+
+  /// No description provided for @cameraDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'MEMORY can\'t use the camera. You can turn it on in Settings.'**
+  String get cameraDenied;
+
+  /// No description provided for @openSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get openSettings;
+
+  /// No description provided for @cardUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open this photo.'**
+  String get cardUnreadable;
+
+  /// No description provided for @saveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save. Free up some space and try again.'**
+  String get saveFailed;
 }
 
 class _AppLocalizationsDelegate

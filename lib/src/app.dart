@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
+import 'screens/home_page.dart';
+import 'state/library.dart';
 import 'theme/memory_colors.dart';
-import 'theme/memory_text.dart';
 
 class MemoryApp extends StatelessWidget {
-  const MemoryApp({super.key});
+  const MemoryApp({super.key, required this.library});
+
+  final Library library;
 
   /// 글꼴은 휴대폰 기본 글꼴 하나만 쓴다(방향 F 규칙판).
   static final _theme = ThemeData(
@@ -16,34 +20,31 @@ class MemoryApp extends StatelessWidget {
       surface: MemoryColors.background,
       onSurface: MemoryColors.ink,
     ),
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: MemoryColors.ink,
+      actionTextColor: MemoryColors.card,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
   );
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'MEMORY',
-    debugShowCheckedModeBanner: false,
-    theme: _theme,
-    localizationsDelegates: AppLocalizations.localizationsDelegates,
-    supportedLocales: AppLocalizations.supportedLocales,
-    home: const _StartPage(),
-  );
-}
-
-/// S1에서 사진 모음 화면으로 바뀐다.
-class _StartPage extends StatelessWidget {
-  const _StartPage();
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Text(
-          AppLocalizations.of(context).emptyTitle,
-          textAlign: TextAlign.center,
-          style: MemoryText.title,
-        ),
+  Widget build(BuildContext context) => LibraryScope(
+    library: library,
+    child: MaterialApp(
+      title: 'MEMORY',
+      debugShowCheckedModeBanner: false,
+      theme: _theme,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      // 화면이 따로 정하지 않으면 시계와 배터리를 어둡게 보여 준다.
+      builder: (_, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: child!,
       ),
+      home: const HomePage(),
     ),
   );
 }
