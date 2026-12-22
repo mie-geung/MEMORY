@@ -122,4 +122,19 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get saveFailed => '저장하지 못했어요. 저장 공간을 비우고 다시 해 주세요.';
+
+  @override
+  String get leaveTitle => '저장하지 않고 나갈까요?';
+
+  @override
+  String get leave => '나가기';
+
+  @override
+  String get keepEditing => '계속 꾸미기';
+
+  @override
+  String get startFailed => '사진을 불러오지 못했어요.\n저장 공간을 확인하고 다시 해 주세요.';
+
+  @override
+  String get retry => '다시 하기';
 }

@@ -27,6 +27,11 @@ sealed class CardItem {
         'sticker' => StickerItem._fromJson(j),
         _ => UnknownItem(json),
       };
+    } on FormatException {
+      // 무한대는 다시 저장할 수 없어서 그 숫자만 비운다.
+      return UnknownItem(
+        jsonDecode(jsonEncode(json, toEncodable: (_) => null)),
+      );
       // 저장된 값의 모양이 다르면 TypeError가 난다.
       // ignore: avoid_catching_errors
     } on TypeError {
@@ -82,17 +87,14 @@ class StrokeItem extends CardItem {
   };
 
   static StrokeItem _fromJson(Map<String, Object?> j) {
-    final flat = (j['points'] as List).cast<num>();
+    final flat = [for (final v in j['points'] as List) _number(v)];
     return StrokeItem(
       j['id'] as int,
       color: Color(j['color'] as int),
-      width: (j['width'] as num).toDouble(),
+      width: _number(j['width']),
       points: [
         for (var i = 0; i + 2 < flat.length; i += 3)
-          StrokePoint(
-            Offset(flat[i].toDouble(), flat[i + 1].toDouble()),
-            flat[i + 2].toInt(),
-          ),
+          StrokePoint(Offset(flat[i], flat[i + 1]), flat[i + 2].toInt()),
       ],
     );
   }
@@ -167,8 +169,8 @@ class TextItem extends PlacedItem {
     text: j['text'] as String,
     color: Color(j['color'] as int),
     center: _center(j),
-    scale: (j['scale'] as num).toDouble(),
-    rotation: (j['rotation'] as num).toDouble(),
+    scale: _number(j['scale']),
+    rotation: _number(j['rotation']),
   );
 }
 
@@ -209,15 +211,21 @@ class StickerItem extends PlacedItem {
   static StickerItem _fromJson(Map<String, Object?> j) => StickerItem(
     j['id'] as int,
     file: j['file'] as String,
-    size: Size((j['w'] as num).toDouble(), (j['h'] as num).toDouble()),
+    size: Size(_number(j['w']), _number(j['h'])),
     center: _center(j),
-    scale: (j['scale'] as num).toDouble(),
-    rotation: (j['rotation'] as num).toDouble(),
+    scale: _number(j['scale']),
+    rotation: _number(j['rotation']),
   );
 }
 
+/// 1e999처럼 무한대로 읽히는 숫자는 그릴 수도 다시 저장할 수도 없다.
+double _number(Object? v) {
+  final n = (v as num).toDouble();
+  return n.isFinite ? n : throw const FormatException('Not a finite number');
+}
+
 Offset _center(Map<String, Object?> j) =>
-    Offset((j['x'] as num).toDouble(), (j['y'] as num).toDouble());
+    Offset(_number(j['x']), _number(j['y']));
 
 double _round(double v, [int unit = 10]) => (v * unit).round() / unit;
 

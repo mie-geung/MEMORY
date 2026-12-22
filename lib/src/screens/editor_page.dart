@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart'
+    show CupertinoAlertDialog, CupertinoDialogAction, showCupertinoDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,6 +50,11 @@ class _EditorPageState extends State<EditorPage>
 
   late PhotoCard _saved = widget.card;
   Future<bool>? _saving;
+  bool _closing = false;
+
+  /// 쓰고 있는 글자까지 넣은 카드. 쓰는 도중 꺼져도 글자가 남게 이것을 저장한다.
+  PhotoCard? _typed;
+  Timer? _typedTimer;
 
   bool _trayOpen = false;
   bool _writing = false;
@@ -87,8 +94,8 @@ class _EditorPageState extends State<EditorPage>
       _saving ??= _saveAll().whenComplete(() => _saving = null);
 
   Future<bool> _saveAll() async {
-    while (!identical(_c.card, _saved)) {
-      final card = _c.card;
+    while (!identical(_typed ?? _c.card, _saved)) {
+      final card = _typed ?? _c.card;
       try {
         await _library.save(card);
         _saved = card;
@@ -103,12 +110,49 @@ class _EditorPageState extends State<EditorPage>
   }
 
   Future<void> _close({required bool finish}) async {
+    // 저장하는 동안 또 눌러도 한 번만 닫는다.
+    if (_closing) return;
+    _closing = true;
     if (finish && _c.card.isDraft) _c.finish();
-    if (!await _save() || !mounted) return;
+    final saved = await _save();
+    if (!mounted) return;
+    if (!saved) {
+      final leave = await _askLeave();
+      if (!mounted) return;
+      _closing = false;
+      if (leave) Navigator.pop(context);
+      return;
+    }
     if (!identical(_c.card, widget.card)) {
       unawaited(_library.writePreview(_c.card, _assets));
     }
     Navigator.pop(context);
+  }
+
+  /// 저장 공간이 없어 저장이 안 될 때도 화면에 갇히지 않게 묻는다.
+  Future<bool> _askLeave() async {
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    final l = AppLocalizations.of(context);
+    final leave = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: Text(l.leaveTitle),
+        content: Text(l.saveFailed),
+        actions: [
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.keepEditing),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.leave),
+          ),
+        ],
+      ),
+    );
+    return leave ?? false;
   }
 
   void _showHint(Tool tool) {
@@ -168,42 +212,71 @@ class _EditorPageState extends State<EditorPage>
   }
 
   /// 쓰는 동안에는 도구를 숨겨 '완료'가 하나만 보이게 한다.
-  Future<String?> _enter(Color color, [String initial = '']) async {
+  /// [place]는 쓰던 글자를 카드에 놓을 모습으로 바꾼다.
+  Future<String?> _enter(
+    Color color,
+    TextItem Function(String text) place, [
+    String initial = '',
+  ]) async {
     setState(() => _writing = true);
     final text = await enterText(
       context,
       color: color,
       onPhoto: _c.side == CardSide.front,
       initial: initial,
+      onChanged: (text) {
+        _typed = text.isEmpty ? null : _c.preview(place(text));
+        _typedTimer ??= Timer(const Duration(milliseconds: 300), () {
+          _typedTimer = null;
+          _save();
+        });
+      },
     );
+    _typedTimer?.cancel();
+    _typedTimer = null;
+    _typed = null;
     if (mounted) setState(() => _writing = false);
     return text;
   }
 
-  Future<void> _write(Offset at) async {
-    final text = await _enter(_c.color);
-    if (text == null || text.isEmpty || !mounted) return;
-    final item = TextItem(_c.newId(), text: text, color: _c.color, center: at);
-    // 화면 끝을 눌러도 글자가 잘리지 않게 안쪽으로 옮긴다.
+  /// 화면 끝을 눌러도 글자가 잘리지 않게 안쪽으로 옮긴다.
+  TextItem _textAt(int id, String text, Offset at) {
+    final item = TextItem(id, text: text, color: _c.color, center: at);
     final half = sizeOf(item) / 2;
     double keep(double v, double h, double max) =>
         h + 28 > max / 2 ? max / 2 : v.clamp(h + 28, max - h - 28);
-    _c.add(
-      item.place(
-        center: Offset(
-          keep(at.dx, half.width, canvasSize.width),
-          keep(at.dy, half.height, canvasSize.height),
-        ),
+    return item.place(
+      center: Offset(
+        keep(at.dx, half.width, canvasSize.width),
+        keep(at.dy, half.height, canvasSize.height),
       ),
     );
+  }
+
+  Future<void> _write(Offset at) async {
+    final id = _c.newId();
+    final text = await _enter(_c.color, (text) => _textAt(id, text, at));
+    if (text == null || !mounted) return;
+    if (text.isEmpty) {
+      // 쓰다가 모두 지웠다. 쓰는 동안 저장한 것도 되돌린다.
+      await _save();
+      return;
+    }
+    _c.add(_textAt(id, text, at));
     _hinted.remove(Tool.paste);
     _showHint(Tool.paste);
   }
 
   Future<void> _editText(TextItem item) async {
-    final text = await _enter(item.color, item.text);
-    if (text == null || !mounted || text == item.text) return;
-    if (text.isEmpty) {
+    final text = await _enter(
+      item.color,
+      (text) => item.edit(text: text),
+      item.text,
+    );
+    if (text == null || !mounted) return;
+    if (text == item.text) {
+      await _save();
+    } else if (text.isEmpty) {
       _c.remove(item.id);
     } else {
       _c.replace(item.edit(text: text));
@@ -242,6 +315,7 @@ class _EditorPageState extends State<EditorPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _hintTimer?.cancel();
+    _typedTimer?.cancel();
     _flip.dispose();
     _dropSnapshots();
     _c
@@ -311,7 +385,7 @@ class _EditorPageState extends State<EditorPage>
                       ),
                       child: CardOverlay(child: _controls(onPhoto)),
                     ),
-                    if (_c.isTransforming) const _Trash(),
+                    if (_c.isMoving) const _Trash(),
                   ],
                 ),
         ),

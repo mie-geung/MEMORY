@@ -43,6 +43,10 @@ class EditorController extends ChangeNotifier {
   /// 손으로 옮기거나 돌리는 중.
   bool get isTransforming => _beforeTransform != null;
 
+  /// 한 손가락으로 옮기는 중. 이때만 휴지통에 버릴 수 있다.
+  bool get isMoving => isTransforming && _moving;
+  bool _moving = false;
+
   PlacedItem? get selected => _find(_selectedId);
 
   PlacedItem? _find(int? id) {
@@ -54,11 +58,15 @@ class EditorController extends ChangeNotifier {
 
   int newId() => _nextId++;
 
-  void _set(List<CardItem> next) {
+  PhotoCard _with(List<CardItem> next) {
     final list = List<CardItem>.unmodifiable(next);
-    _card = side == CardSide.front
+    return side == CardSide.front
         ? _card.copyWith(front: list, updatedAt: DateTime.now())
         : _card.copyWith(back: list, updatedAt: DateTime.now());
+  }
+
+  void _set(List<CardItem> next) {
+    _card = _with(next);
     notifyListeners();
   }
 
@@ -101,6 +109,15 @@ class EditorController extends ChangeNotifier {
     _commit([...items, item]);
   }
 
+  /// [item]을 넣거나 바꾼 카드. 실행 취소 기록과 화면은 그대로 둔다.
+  PhotoCard preview(CardItem item) {
+    final found = items.any((i) => i.id == item.id);
+    return _with([
+      for (final i in items) i.id == item.id ? item : i,
+      if (!found) item,
+    ]);
+  }
+
   void replace(CardItem item) =>
       _commit([for (final i in items) i.id == item.id ? item : i]);
 
@@ -114,7 +131,8 @@ class EditorController extends ChangeNotifier {
   }
 
   /// 옮기기 시작. 끝날 때까지의 움직임을 실행 취소 한 번으로 묶는다.
-  void beginTransform(int id) {
+  void beginTransform(int id, {bool moving = false}) {
+    _moving = moving;
     _beforeTransform = items;
     _selectedId = id;
     notifyListeners();

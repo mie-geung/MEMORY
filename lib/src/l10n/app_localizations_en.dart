@@ -124,4 +124,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get saveFailed => 'Couldn\'t save. Free up some space and try again.';
+
+  @override
+  String get leaveTitle => 'Leave without saving?';
+
+  @override
+  String get leave => 'Leave';
+
+  @override
+  String get keepEditing => 'Keep editing';
+
+  @override
+  String get startFailed =>
+      'Couldn\'t load your photos.\nCheck your storage and try again.';
+
+  @override
+  String get retry => 'Try again';
 }

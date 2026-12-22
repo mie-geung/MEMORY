@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -25,7 +27,12 @@ class Library extends ChangeNotifier {
     _cards = await _repository.cards();
     _cutouts = await _repository.cutouts();
     notifyListeners();
-    await files.removeUnused(_cards);
+    try {
+      await files.removeUnused(_cards);
+    } on FileSystemException catch (e) {
+      // 정리는 다음에 켤 때 다시 한다.
+      debugPrint('cleanup failed: ${e.osError}');
+    }
   }
 
   /// 카드의 그림 기록까지 읽는다. 읽을 수 없으면 null.

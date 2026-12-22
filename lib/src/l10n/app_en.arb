@@ -37,5 +37,10 @@
   "cameraDenied": "MEMORY can't use the camera. You can turn it on in Settings.",
   "openSettings": "Settings",
   "cardUnreadable": "Couldn't open this photo.",
-  "saveFailed": "Couldn't save. Free up some space and try again."
+  "saveFailed": "Couldn't save. Free up some space and try again.",
+  "leaveTitle": "Leave without saving?",
+  "leave": "Leave",
+  "keepEditing": "Keep editing",
+  "startFailed": "Couldn't load your photos.\nCheck your storage and try again.",
+  "retry": "Try again"
 }

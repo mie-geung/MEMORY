@@ -5,17 +5,23 @@ import '../theme/memory_colors.dart';
 import 'common.dart';
 
 /// 글자를 쓰는 동안만 화면을 덮는다. 바깥을 누르거나 '완료'를 누르면 끝난다.
+/// 쓰는 도중 꺼져도 남길 수 있게 바뀔 때마다 [onChanged]로 알려 준다.
 Future<String?> enterText(
   BuildContext context, {
   required Color color,
   required bool onPhoto,
+  required ValueChanged<String> onChanged,
   String initial = '',
 }) => showGeneralDialog<String>(
   context: context,
   barrierColor: onPhoto ? const Color(0x99000000) : const Color(0xE6F7F5F0),
   transitionDuration: const Duration(milliseconds: 180),
-  pageBuilder: (_, _, _) =>
-      _TextEntry(initial: initial, color: color, onPhoto: onPhoto),
+  pageBuilder: (_, _, _) => _TextEntry(
+    initial: initial,
+    color: color,
+    onPhoto: onPhoto,
+    onChanged: onChanged,
+  ),
 );
 
 class _TextEntry extends StatefulWidget {
@@ -23,11 +29,13 @@ class _TextEntry extends StatefulWidget {
     required this.initial,
     required this.color,
     required this.onPhoto,
+    required this.onChanged,
   });
 
   final String initial;
   final Color color;
   final bool onPhoto;
+  final ValueChanged<String> onChanged;
 
   @override
   State<_TextEntry> createState() => _TextEntryState();
@@ -71,6 +79,7 @@ class _TextEntryState extends State<_TextEntry> {
                 child: Center(
                   child: TextField(
                     controller: _text,
+                    onChanged: (text) => widget.onChanged(text.trim()),
                     autofocus: true,
                     maxLines: null,
                     maxLength: 500,

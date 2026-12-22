@@ -90,6 +90,35 @@ void main() {
     expect((again['items'] as List).first, containsPair('power', 3));
   });
 
+  test('무한대 숫자가 든 것만 건너뛰고, 카드는 열리고 다시 저장된다', () {
+    final row = _card.toRow()
+      ..['front'] =
+          '{"v":1,"items":[{"type":"text","id":1,"x":1e999,"y":0,"scale":1,'
+          '"rotation":0,"text":"a","color":0},'
+          '{"type":"stroke","id":2,"color":0,"width":4,"points":[1,2,1e999]},'
+          '${jsonEncode(_text.toJson())}]}';
+    final card = PhotoCard.fromRow(row);
+    expect(card.front.whereType<UnknownItem>(), hasLength(2));
+    expect(card.front.last, isA<TextItem>());
+    expect(PhotoCard.fromRow(card.toRow()).front, hasLength(3));
+  });
+
+  test('폴더 밖을 가리키는 파일 이름은 받지 않는다', () {
+    final store = FileStore(Directory.systemTemp);
+    for (final name in ['../a.png', 'x/../../a.png', '/etc/a', 'x/a.png']) {
+      expect(() => store.file(name), throwsFormatException, reason: name);
+    }
+  });
+
+  test('켤 때 파일 정리에 실패해도 카드는 보인다', () async {
+    final dir = await Directory.systemTemp.createTemp('gone');
+    final library = await testLibrary(dir);
+    await library.save(_card);
+    await dir.delete();
+    await library.load();
+    expect(library.cards, hasLength(1));
+  });
+
   test('읽을 수 없는 카드 하나가 목록이나 다른 카드를 막지 않는다', () async {
     sqfliteFfiInit();
     final path = '${dir.path}/memory.db';

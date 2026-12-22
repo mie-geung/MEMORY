@@ -22,7 +22,10 @@ class FileStore {
     );
   }
 
-  File file(String name) => File(p.join(root.path, name));
+  /// 받은 기록에 ../ 같은 이름이 있어도 이 폴더 밖은 건드리지 않는다.
+  File file(String name) => p.basename(name) == name
+      ? File(p.join(root.path, name))
+      : throw FormatException('Not a file name', name);
 
   /// 고른 사진을 줄여서 새 JPEG로 저장한다. 원본 파일은 옮기지 않으므로
   /// 촬영 위치 같은 숨은 정보가 남지 않는다.

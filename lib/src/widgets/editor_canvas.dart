@@ -299,7 +299,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
     if (!_moved) {
       _moved = true;
       if (target != null) {
-        _c.beginTransform(target.id);
+        _c.beginTransform(target.id, moving: _handleFrom == null);
         widget.busy.value = true;
       }
     }
@@ -358,7 +358,10 @@ class _EditorCanvasState extends State<EditorCanvas> {
       _finishStroke();
     } else if (_c.isTransforming) {
       final target = _target;
-      if (!cancelled && target != null && trashZone.contains(p)) {
+      if (!cancelled &&
+          target != null &&
+          _c.isMoving &&
+          trashZone.contains(p)) {
         HapticFeedback.mediumImpact();
         _c.removeTransformed(target.id);
       } else {
@@ -367,6 +370,8 @@ class _EditorCanvasState extends State<EditorCanvas> {
     } else if (!_moved && !_pinched && !cancelled && _c.tool != Tool.pen) {
       _tap(p);
     }
+    // 펜으로 그리는 중에는 집었던 글자를 놓는다. 다음에 고르는 색은 펜의 색이다.
+    if (_c.tool == Tool.pen && !_c.isTransforming) _c.select(null);
     widget.busy.value = false;
     if (_pointers.isEmpty) {
       _pinched = false;

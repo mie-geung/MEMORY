@@ -4,13 +4,29 @@ import 'dart:ui' as ui;
 
 import 'package:memory/src/data/card_repository.dart';
 import 'package:memory/src/data/file_store.dart';
+import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/state/library.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// 저장이 느리거나 실패하는 휴대폰을 흉내 낸다.
+class TestLibrary extends Library {
+  TestLibrary(super.repository, super.files);
+
+  Duration delay = Duration.zero;
+  bool full = false;
+
+  @override
+  Future<void> save(PhotoCard card) async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (full) throw const FileSystemException('No space left on device');
+    await super.save(card);
+  }
+}
+
 /// 휴대폰 대신 메모리 DB와 임시 폴더를 쓴다.
-Future<Library> testLibrary(Directory dir) async {
+Future<TestLibrary> testLibrary(Directory dir) async {
   sqfliteFfiInit();
-  return Library(
+  return TestLibrary(
     await CardRepository.open(
       factory: databaseFactoryFfiNoIsolate,
       path: inMemoryDatabasePath,
