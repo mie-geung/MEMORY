@@ -108,9 +108,6 @@ func (s *Server) acceptInvite(_ http.ResponseWriter, r *http.Request, c caller, 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkDisk(); err != nil {
-		return nil, err
-	}
 	ctx := r.Context()
 	var owner string
 	err = s.txAs(ctx, c, func(tx *sql.Tx) error {
@@ -141,6 +138,10 @@ func (s *Server) acceptInvite(_ http.ResponseWriter, r *http.Request, c caller, 
 		}
 		if friends {
 			return errFriends
+		}
+		// 다시 보낸 것과 이미 친구인 것은 새로 쌓이지 않으므로 그 뒤에 본다.
+		if err := s.checkDisk(); err != nil {
+			return err
 		}
 		for _, uid := range []string{c.uid, in.owner} {
 			var n int

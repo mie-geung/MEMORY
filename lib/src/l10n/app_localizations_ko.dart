@@ -10,13 +10,10 @@ class AppLocalizationsKo extends AppLocalizations {
   AppLocalizationsKo([String locale = 'ko']) : super(locale);
 
   @override
-  String get homeTitle => '사진';
-
-  @override
   String get recent => '최근';
 
   @override
-  String get draftBadge => '쓰는 중';
+  String get draftBadge => '꾸미는 중';
 
   @override
   String get emptyTitle => '사진 뒤에 한마디 적어 보세요';
@@ -350,5 +347,135 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String shareText(String link) {
     return 'MEMORY에서 친구가 되어 주세요\n$link';
+  }
+
+  @override
+  String get received => '받은 사진';
+
+  @override
+  String get mine => '내 사진';
+
+  @override
+  String get receivedEmptyTitle => '아직 받은 사진이 없어요';
+
+  @override
+  String get receivedEmptyBody => '친구가 보낸 사진이 여기에 모여요.';
+
+  @override
+  String get receiveFailed => '받은 사진을 저장하지 못했어요. 저장 공간을 비우고 다시 해 주세요.';
+
+  @override
+  String get newPhoto => '새 사진';
+
+  @override
+  String get justNow => '방금';
+
+  @override
+  String get someone => '친구';
+
+  @override
+  String get sending => '보내는 중';
+
+  @override
+  String get sendWhenOnline => '연결되면 보내요';
+
+  @override
+  String get notDelivered => '보내지 못함';
+
+  @override
+  String get send => '보내기';
+
+  @override
+  String get sendAgain => '다시 보내기';
+
+  @override
+  String get sendLater => '나중에 보내기';
+
+  @override
+  String get sendTo => '누구에게 보낼까요';
+
+  @override
+  String get sendHint => '사진을 위로 밀면 보내져요';
+
+  @override
+  String get sendChoose => '보낼 친구를 골라 주세요';
+
+  @override
+  String get sendNobodyBody => '친구를 초대하면 이 사진을 보낼 수 있어요.\n사진은 내 사진에 있어요.';
+
+  @override
+  String get sentToAll => '친구 모두에게 보낸 사진이에요';
+
+  @override
+  String get photoSent => '사진을 보냈어요';
+
+  @override
+  String get willSend => '연결되면 보낼게요';
+
+  @override
+  String get sendWhenRoom => '자리가 나면 보내요';
+
+  @override
+  String get willSendRoom => '자리가 나면 보낼게요';
+
+  @override
+  String get storageFull => '맡긴 사진이 많아 기다리고 있어요. 친구가 받으면 이어서 보낼게요.';
+
+  @override
+  String get serverFull => '지금은 서버에 자리가 없어요. 자리가 나면 이어서 할게요.';
+
+  @override
+  String get tooLate => '이미 보내서 되돌릴 수 없어요';
+
+  @override
+  String get tooBig => '꾸민 것이 너무 많아 보낼 수 없어요. 조금 지우고 다시 해 주세요.';
+
+  @override
+  String get openPhoto => '열어 보기';
+
+  @override
+  String toOne(String name) {
+    return '$name에게';
+  }
+
+  @override
+  String toMany(String name, int count) {
+    return '$name 외 $count명에게';
+  }
+
+  @override
+  String sendPeople(String names, int count) {
+    return '$names · $count명';
+  }
+
+  @override
+  String sendingTo(String names) {
+    return '$names에게 보내는 중';
+  }
+
+  @override
+  String notDeliveredTo(String names) {
+    return '$names에게 보내지 못했어요';
+  }
+
+  @override
+  String tooManyChosen(int count) {
+    return '한 번에 $count명까지 보낼 수 있어요';
+  }
+
+  @override
+  String arrivedFrom(String names) {
+    return '$names에게서';
+  }
+
+  @override
+  String arrived(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '사진 $count장이 도착했어요',
+      one: '사진이 도착했어요',
+    );
+    return '$_temp0';
   }
 }

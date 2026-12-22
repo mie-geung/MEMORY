@@ -6,6 +6,7 @@ import '../l10n/app_localizations.dart';
 import '../models/friend.dart';
 import '../net/post_office.dart';
 import '../state/friends.dart';
+import '../state/mail.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
 import '../widgets/face.dart';
@@ -30,10 +31,14 @@ class _FriendsPageState extends State<FriendsPage> {
 
   Future<void> _sync({bool quiet = false}) async {
     try {
-      await FriendsScope.read(context).sync();
+      await MailScope.read(context).sync();
     } on PostError catch (e) {
       if (!quiet && mounted) {
         showMessage(context, errorText(AppLocalizations.of(context), e));
+      }
+    } on Exception {
+      if (!quiet && mounted) {
+        showMessage(context, AppLocalizations.of(context).receiveFailed);
       }
     }
   }

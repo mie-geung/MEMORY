@@ -53,6 +53,7 @@ class Notice extends StatelessWidget {
 String errorText(AppLocalizations l, PostError e) => switch (e.code) {
   PostError.offline => l.offline,
   'moved' => l.movedBody,
+  'server_full' => l.serverFull,
   'too_many_people' => l.tooManyPeople,
   _ => l.tryLater,
 };

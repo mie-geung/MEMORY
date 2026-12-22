@@ -10,9 +10,6 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get homeTitle => 'Photos';
-
-  @override
   String get recent => 'Recent';
 
   @override
@@ -365,5 +362,146 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String shareText(String link) {
     return 'Be my friend on MEMORY\n$link';
+  }
+
+  @override
+  String get received => 'Received';
+
+  @override
+  String get mine => 'Mine';
+
+  @override
+  String get receivedEmptyTitle => 'No photos from friends yet';
+
+  @override
+  String get receivedEmptyBody => 'Photos your friends send show up here.';
+
+  @override
+  String get receiveFailed =>
+      'Couldn’t save the photo. Free up some space and try again.';
+
+  @override
+  String get newPhoto => 'New photo';
+
+  @override
+  String get justNow => 'Just now';
+
+  @override
+  String get someone => 'A friend';
+
+  @override
+  String get sending => 'Sending';
+
+  @override
+  String get sendWhenOnline => 'Sends when online';
+
+  @override
+  String get notDelivered => 'Not sent';
+
+  @override
+  String get send => 'Send';
+
+  @override
+  String get sendAgain => 'Send again';
+
+  @override
+  String get sendLater => 'Send later';
+
+  @override
+  String get sendTo => 'Who’s it for?';
+
+  @override
+  String get sendHint => 'Slide the photo up to send';
+
+  @override
+  String get sendChoose => 'Choose who gets it';
+
+  @override
+  String get sendNobodyBody =>
+      'Invite a friend to send this photo.\nIt’s saved in Mine.';
+
+  @override
+  String get sentToAll => 'Everyone already has this photo';
+
+  @override
+  String get photoSent => 'Photo sent';
+
+  @override
+  String get willSend => 'It’ll send when you’re online';
+
+  @override
+  String get sendWhenRoom => 'Sends when there’s room';
+
+  @override
+  String get willSendRoom => 'It’ll send when there’s room';
+
+  @override
+  String get storageFull =>
+      'Too many photos are waiting to be opened. We’ll send this once your friends get theirs.';
+
+  @override
+  String get serverFull =>
+      'The server is full right now. We’ll continue when there’s room.';
+
+  @override
+  String get tooLate => 'Already sent, so it can’t be undone';
+
+  @override
+  String get tooBig =>
+      'There’s too much on this photo to send. Remove a little and try again.';
+
+  @override
+  String get openPhoto => 'Open';
+
+  @override
+  String toOne(String name) {
+    return 'To $name';
+  }
+
+  @override
+  String toMany(String name, int count) {
+    return 'To $name +$count';
+  }
+
+  @override
+  String sendPeople(String names, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$names · $count people',
+      one: '$names',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String sendingTo(String names) {
+    return 'Sending to $names';
+  }
+
+  @override
+  String notDeliveredTo(String names) {
+    return 'Couldn’t send to $names';
+  }
+
+  @override
+  String tooManyChosen(int count) {
+    return 'You can send to up to $count people at once';
+  }
+
+  @override
+  String arrivedFrom(String names) {
+    return 'From $names';
+  }
+
+  @override
+  String arrived(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos for you',
+      one: 'A photo for you',
+    );
+    return '$_temp0';
   }
 }

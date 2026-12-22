@@ -1,0 +1,481 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:sodium/sodium.dart' show Sodium;
+
+import '../crypto/envelope.dart';
+import '../crypto/identity.dart';
+import '../crypto/package.dart';
+import '../data/file_store.dart';
+import '../data/mail_repository.dart';
+import '../models/friend.dart';
+import '../models/photo_card.dart';
+import '../net/post_office.dart';
+import 'friends.dart';
+import 'library.dart';
+
+/// 사진을 보내고 받는다. 보낼 것은 먼저 휴대폰에 적어 두고, 될 때까지 다시 보낸다.
+class Mail extends ChangeNotifier {
+  Mail(
+    this._library,
+    this._friends,
+    this._repository, {
+    DateTime Function() clock = DateTime.now,
+  }) : _now = clock;
+
+  final DateTime Function() _now;
+
+  final Library _library;
+  final Friends _friends;
+  final MailRepository _repository;
+
+  /// 이 동안은 서버에 아무것도 보내지 않아서 되돌릴 수 있다.
+  static const undoTime = Duration(seconds: 5);
+
+  /// 한 번에 고를 수 있는 사람.
+  static const maxPeople = 20;
+
+  static const _waits = [
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 10),
+    Duration(hours: 1),
+  ];
+  static const _giveUp = Duration(days: 30);
+  static const _remember = Duration(days: 60);
+
+  /// 아직 되돌릴 수 있는 것.
+  final _undoable = <String>{};
+
+  /// 이번에는 다시 받아 보지 않을 우편. 내용이 깨져서 왔거나 새 버전의 것이다.
+  final _later = <String>{};
+  List<CardInfo> _arrived = [];
+  Timer? _timer;
+  Future<void>? _pumping;
+
+  /// 휴대폰에 적지 못해 멈춘 횟수와 쉬는 때. 다음에 할 시각도 적지 못하므로 여기에만 둔다.
+  int _stumbles = 0;
+  DateTime? _restUntil;
+  Future<void>? _syncing;
+  bool _disposed = false;
+
+  /// 마지막으로 보낼 때 막힌 까닭. 사진은 이 휴대폰에서 기다리고, 풀리면 저절로 간다.
+  /// [PostError.offline], [storageFull], [serverFull] 가운데 하나이거나 null.
+  String? get trouble => _trouble;
+  String? _trouble;
+
+  /// 내가 맡긴 사진이 한도에 닿았다. 친구가 받으면 자리가 난다.
+  static const storageFull = 'storage_full';
+
+  /// 서버 전체에 자리가 없다.
+  static const serverFull = 'server_full';
+
+  Sodium get _sodium => _friends.office.me.sodium;
+
+  /// 아직 화면에 알리지 않은 도착한 사진. 한 번 가져가면 비워진다.
+  List<CardInfo> takeArrived() {
+    final arrived = _arrived;
+    _arrived = [];
+    return arrived;
+  }
+
+  /// [undoTime] 뒤에 보낸다. [undo]에 쓸 번호를 준다.
+  /// 너무 크면 [TooBig], 카드를 읽을 수 없으면 [FormatException].
+  Future<String> send(CardInfo info, List<Friend> to) async {
+    final mid = encodeId(_sodium.randombytes.buf(16));
+    final key = await _pack(info.id, mid);
+    final now = _now();
+    // 적는 순간 다른 것을 보내던 일이 이것까지 가져가지 않게 먼저 넣는다.
+    _undoable.add(mid);
+    final added = await _repository.add(
+      Outgoing(
+        mid: mid,
+        cardId: info.id,
+        key: key,
+        addedAt: now,
+        nextAt: now.add(undoTime),
+      ),
+      [for (final f in to.take(maxPeople)) f.uid],
+    );
+    if (!added) {
+      _undoable.remove(mid);
+      await _deleteFile(mid);
+      throw const FormatException('Card is gone');
+    }
+    await _library.refreshDeliveries();
+    await _schedule();
+    return mid;
+  }
+
+  /// 이미 보내기 시작했으면 false.
+  Future<bool> undo(String mid) async {
+    if (!_undoable.remove(mid)) return false;
+    await _repository.cancel(mid);
+    await _deleteFile(mid);
+    await _library.refreshDeliveries();
+    await _schedule();
+    return true;
+  }
+
+  /// 앱을 나갈 때. 되돌리기를 기다리지 않고 바로 보낸다.
+  Future<void> flush() async {
+    _undoable.clear();
+    await _repository.hurry(_now());
+    await pump();
+  }
+
+  /// 보내지 못한 것을 다시 보낸다. 기다리던 것도 바로 보낸다.
+  Future<void> retry(String cardId) async {
+    await _repository.retry(cardId, _now());
+    await _library.refreshDeliveries();
+    await wake();
+  }
+
+  /// 기다리던 것을 지금 보내 본다. 되돌리기를 기다리는 것은 그대로 둔다.
+  Future<void> wake() async {
+    await _repository.hurry(_now(), except: {..._undoable});
+    await pump();
+  }
+
+  Future<Uint8List> _pack(String cardId, String mid) async {
+    final card = await _library.open(cardId);
+    if (card == null) throw const FormatException('Unreadable card');
+    final package = await CardPackage.pack(card, (name) async {
+      final file = _library.files.file(name);
+      return await file.exists() ? file.readAsBytes() : null;
+    });
+    final (:key, :sealed) = await CardPackage.seal(_sodium, package);
+    await _library.files.write(Outgoing.fileOf(mid), sealed);
+    return key;
+  }
+
+  Future<void> _deleteFile(String mid) async {
+    try {
+      await _library.files.file(Outgoing.fileOf(mid)).delete();
+    } on FileSystemException {
+      // 다음에 앱을 켤 때 정리한다.
+    }
+  }
+
+  // 보내기
+
+  /// 때가 된 것을 모두 보낸다. 여러 번 불러도 한 번에 하나만 돈다.
+  Future<void> pump() => _pumping ??= _pump().whenComplete(() {
+    _pumping = null;
+    return _schedule();
+  });
+
+  Future<void> _pump() async {
+    while (_friends.ready && !_disposed) {
+      final now = _now();
+      final due = [
+        for (final o in await _repository.waiting())
+          if (!o.nextAt!.isAfter(now)) o,
+      ];
+      if (due.isEmpty) return;
+      for (final o in due) {
+        _undoable.remove(o.mid);
+        try {
+          await _deliver(o);
+          _stumbles = 0;
+          _restUntil = null;
+        } on Object {
+          _restUntil = _now().add(_waitAfter(_stumbles++));
+          rethrow;
+        }
+      }
+    }
+  }
+
+  /// 기다리지 않는 일. 저장소를 읽지 못해도 다음 기회에 다시 한다.
+  static Future<void> _quietly(Future<void> work) async {
+    try {
+      await work;
+    } on Exception catch (e) {
+      debugPrint('mail failed: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _schedule() async {
+    final waiting = await _repository.waiting();
+    _timer?.cancel();
+    _timer = null;
+    if (waiting.isEmpty || _disposed || _pumping != null) return;
+    var next = waiting.first.nextAt!;
+    if (_restUntil case final rest? when rest.isAfter(next)) next = rest;
+    final wait = next.difference(_now());
+    _timer = Timer(
+      wait.isNegative ? Duration.zero : wait,
+      () => _quietly(pump()),
+    );
+  }
+
+  Future<void> _deliver(Outgoing o) async {
+    try {
+      await _tryDeliver(o);
+      _setTrouble(null);
+    } on PostError catch (e) {
+      debugPrint('send failed: ${e.code}');
+      _setTrouble(
+        const {PostError.offline, storageFull, serverFull}.contains(e.code)
+            ? e.code
+            : null,
+      );
+      if (e.canRetry || const {storageFull, _gone}.contains(e.code)) {
+        await _wait(o);
+      } else {
+        await _fail(o);
+      }
+    } on FileSystemException {
+      // 저장 공간이 없어 다시 묶지 못했다.
+      await _wait(o);
+    } on FormatException {
+      await _fail(o);
+    } on TooBig {
+      await _fail(o);
+    }
+  }
+
+  /// 서버에 그 번호의 자리가 없다. 오래 기다리는 사이 서버가 치웠다.
+  static const _gone = 'not_found';
+
+  Future<void> _wait(Outgoing o) =>
+      _repository.delay(o.mid, o.tries + 1, _now().add(_waitAfter(o.tries)));
+
+  static Duration _waitAfter(int tries) =>
+      _waits[tries.clamp(0, _waits.length - 1)];
+
+  Future<void> _fail(Outgoing o) async => _settle(o, {
+    for (final uid in await _repository.waitingFor(o.mid))
+      uid: DeliveryState.failed,
+  });
+
+  Future<void> _settle(Outgoing o, Map<String, DeliveryState> results) async {
+    final done = await _repository.settle(o.mid, results, _now());
+    if (done) await _deleteFile(o.mid);
+    await _library.refreshDeliveries();
+    await _friends.refresh();
+  }
+
+  void _setTrouble(String? value) {
+    if (_trouble == value) return;
+    _trouble = value;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _tryDeliver(Outgoing o) async {
+    if (_now().difference(o.addedAt) > _giveUp) return _fail(o);
+    final to = <Friend>[];
+    final lost = <String, DeliveryState>{};
+    for (final uid in await _repository.waitingFor(o.mid)) {
+      switch (_friends.find(uid)) {
+        case final friend? when friend.state == FriendState.friend:
+          to.add(friend);
+        case _:
+          lost[uid] = DeliveryState.failed;
+      }
+    }
+    // 되돌렸거나 카드를 지웠으면 받을 사람이 없다.
+    if (lost.isNotEmpty || to.isEmpty) await _settle(o, lost);
+    if (to.isEmpty) return;
+
+    var key = o.key, blob = o.blob, uploaded = o.uploaded;
+    final file = _library.files.file(o.file);
+    if (!await file.exists()) {
+      key = await _pack(o.cardId, o.mid);
+      await _repository.setKey(o.mid, key);
+      (blob, uploaded) = (null, false);
+    }
+    final sealed = await file.readAsBytes();
+    final sha = Uint8List.fromList(sha256.convert(sealed).bytes);
+    final office = _friends.office;
+    try {
+      if (blob == null) {
+        final answer = await office.send('POST', '/v1/blobs', {
+          'size': sealed.length,
+          'sha256': base64.encode(sha),
+        });
+        blob = switch (answer['id']) {
+          final String id => id,
+          _ => throw const PostError(PostError.offline),
+        };
+        await _repository.setBlob(o.mid, blob);
+      }
+      if (!uploaded) {
+        await office.upload(blob, sealed);
+        await _repository.setBlob(o.mid, blob, uploaded: true);
+      }
+      // 올리는 사이에 카드를 지웠으면 보내지 않는다.
+      if (await _repository.find(o.mid) == null) return;
+      final envelope = Envelope(
+        mid: o.mid,
+        blob: blob,
+        sha: sha,
+        key: key,
+        at: office.now(),
+      );
+      final answer = await office.send('POST', '/v1/messages', {
+        'mid': o.mid,
+        'blob': blob,
+        'envelopes': [
+          for (final f in to)
+            {'to': f.uid, 'sealed': base64.encode(envelope.seal(office.me, f))},
+        ],
+      });
+      final results = answer['results'];
+      if (results is! Map) throw const PostError(PostError.offline);
+      await _settle(o, {
+        for (final f in to)
+          f.uid: results[f.uid] == 'sent'
+              ? DeliveryState.sent
+              : DeliveryState.failed,
+      });
+    } on PostError catch (e) {
+      // 다음에는 처음부터 다시 올린다.
+      if (e.code == _gone) await _repository.setBlob(o.mid, null);
+      rethrow;
+    }
+  }
+
+  // 받기
+
+  /// 못 보낸 것을 다시 보내고 우편함을 연다. 여러 번 불러도 한 번에 하나만 돈다.
+  Future<void> sync() =>
+      _syncing ??= _sync().whenComplete(() => _syncing = null);
+
+  Future<void> _sync() async {
+    if (!_friends.ready) return;
+    unawaited(_quietly(wake()));
+    final arrived = <CardInfo>[];
+    try {
+      for (final item in await _friends.sync()) {
+        if (_disposed) return;
+        if (_later.contains(item['id'])) continue;
+        await _receive(item, arrived);
+      }
+    } finally {
+      // 함께 온 것은 다 받은 뒤 한 번에 알린다. 도중에 끊겼으면 받은 것만 알린다.
+      if (arrived.isNotEmpty) {
+        _arrived = [..._arrived, ...arrived];
+        if (!_disposed) notifyListeners();
+      }
+    }
+    await _repository.forgetReceivedBefore(_now().subtract(_remember));
+  }
+
+  /// 다 저장한 뒤에만 '받았음'을 보낸다. 믿을 수 없는 것은 저장하지 않고 치운다.
+  Future<void> _receive(
+    Map<String, dynamic> item,
+    List<CardInfo> arrived,
+  ) async {
+    final office = _friends.office;
+    if (item case {
+      'id': final String id,
+      'mid': final String mid,
+      'from': final String uid,
+      'sealed': final String sealed,
+      'at': final int at,
+    }) {
+      Future<void> done() async {
+        await office.send('POST', '/v1/inbox/$id/ack');
+      }
+
+      final from = _friends.find(uid);
+      if (from == null || from.state == FriendState.ended) {
+        // 치우면 사진이 사라진다. 친구가 된 다음에 열게 우편함에 둔다.
+        if (await _friends.isJoining(uid)) return;
+        return done();
+      }
+      if (from.state != FriendState.friend) return done();
+      if (await _repository.hasReceived(uid, mid)) return done();
+      final PhotoCard? card;
+      try {
+        card = await _open(item, from, mid, base64.decode(sealed), at);
+      } on NewerEnvelope {
+        _later.add(id);
+        return;
+      } on FormatException catch (e) {
+        debugPrint('mail refused: ${e.message}');
+        return done();
+      } on PostError catch (e) {
+        if (e.code != _gone) rethrow;
+        return done();
+      }
+      if (card == null) {
+        _later.add(id);
+        return;
+      }
+      await _repository.receive(card, mid);
+      _library.add(card.info);
+      await _friends.refresh();
+      arrived.add(card.info);
+      await done();
+    }
+  }
+
+  /// 꾸러미를 받아 풀고 파일까지 저장한다. 오는 길에 깨졌으면 null.
+  Future<PhotoCard?> _open(
+    Map<String, dynamic> item,
+    Friend from,
+    String mid,
+    Uint8List sealed,
+    int at,
+  ) async {
+    final office = _friends.office;
+    final envelope = Envelope.open(office.me, from, mid, sealed);
+    if (item['blob']
+        case {
+          'id': final String blob,
+          'size': final int size,
+          'sha256': final String sha,
+        }
+        when blob == envelope.blob &&
+            size <= CardPackage.maxSealed &&
+            sha == base64.encode(envelope.sha)) {
+      final bytes = await office.download(blob, size);
+      if (!listEquals(sha256.convert(bytes).bytes, envelope.sha)) return null;
+      final package = await CardPackage.open(_sodium, bytes, envelope.key);
+      final id = 'r${_library.newId()}';
+      final now = _now();
+      final arrived = DateTime.fromMillisecondsSinceEpoch(
+        at.clamp(0, now.millisecondsSinceEpoch ~/ 1000) * 1000,
+      );
+      final (:card, :files) = await CardPackage.unpack(
+        package,
+        id: id,
+        at: arrived,
+        from: from.uid,
+        nameOf: (n) => FileStore.receivedName(id, n),
+      );
+      for (final MapEntry(key: name, value: bytes) in files.entries) {
+        await _library.files.write(name, bytes);
+      }
+      return card;
+    }
+    throw const FormatException('Wrong package');
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+class MailScope extends InheritedNotifier<Mail> {
+  const MailScope({super.key, required Mail mail, required super.child})
+    : super(notifier: mail);
+
+  static Mail of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MailScope>()!.notifier!;
+
+  /// 바뀌어도 다시 그리지 않아도 되는 곳에서 쓴다.
+  static Mail read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<MailScope>()!.notifier!;
+}

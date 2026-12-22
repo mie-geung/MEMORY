@@ -54,7 +54,7 @@ class Friends extends ChangeNotifier {
   PostOffice? _post;
   List<Friend> _all = [];
   final _joined = <String, Friend>{};
-  Future<void>? _syncing;
+  Future<List<Map<String, dynamic>>>? _syncing;
 
   /// 아직 이름을 정하지 않았으면 null.
   Me? get me => _me;
@@ -74,12 +74,16 @@ class Friends extends ChangeNotifier {
   /// 이번에 앱을 켠 뒤 내 초대 [inviteId]로 친구가 된 사람.
   Friend? joinedBy(String inviteId) => _joined[inviteId];
 
-  Friend? _find(String uid) {
+  /// 끊거나 차단한 사람도 찾는다. 받은 사진에 이름을 적을 때 쓴다.
+  Friend? find(String uid) {
     for (final f in _all) {
       if (f.uid == uid) return f;
     }
     return null;
   }
+
+  /// 사진을 주고받은 때가 바뀌었다.
+  Future<void> refresh() => _load();
 
   Future<void> _load() async {
     _all = await _repository.friends();
@@ -107,19 +111,19 @@ class Friends extends ChangeNotifier {
     photo: _me!.photo,
   );
 
-  PostOffice get _office => _post ?? (throw StateError('Not started'));
-  Identity get _identity => _office.me;
+  PostOffice get office => _post ?? (throw StateError('Not started'));
+  Identity get _identity => office.me;
 
   /// 보여 줄 내 초대. 아직 아무에게도 보내지 않은 것이 있으면 다시 쓴다.
   Future<Invite> invite() async {
     // 앞서 보여 준 QR을 누가 이미 찍었는지 먼저 본다.
     await sync();
-    final tomorrow = _office.now().add(const Duration(days: 1));
+    final tomorrow = office.now().add(const Duration(days: 1));
     for (final invite in await _repository.invites()) {
       if (!invite.shared && invite.expiresAt.isAfter(tomorrow)) return invite;
     }
     final secret = _sodium.randombytes.buf(Intro.secretBytes);
-    final answer = await _office.send('POST', '/v1/invites', {
+    final answer = await office.send('POST', '/v1/invites', {
       'sealed': base64.encode(_intro.seal(_identity, secret, Intro.forInvite)),
     });
     final (id, expires) = switch (answer) {
@@ -140,7 +144,7 @@ class Friends extends ChangeNotifier {
 
   /// 받은 초대를 연다. 열 수 없는 까닭은 [PostError]로 알려 준다.
   Future<Invitation> read(InviteLink link) async {
-    final answer = await _office.send('GET', '/v1/invites/${link.id}');
+    final answer = await office.send('GET', '/v1/invites/${link.id}');
     final (owner, sealed) = _sealed(answer, 'owner');
     if (owner == _identity.uid) throw const PostError('own_invite');
     final Intro intro;
@@ -156,7 +160,7 @@ class Friends extends ChangeNotifier {
       throw const PostError(brokenInvite);
     }
     final invitation = (link: link, owner: owner, intro: intro, sealed: sealed);
-    switch (_find(owner)?.state) {
+    switch (find(owner)?.state) {
       case FriendState.friend:
         // 상대가 나를 끊었다가 다시 초대했을 수 있다. 이미 친구로 지내기로 한
         // 사람이므로 묻지 않고 이어 둔다.
@@ -188,7 +192,7 @@ class Friends extends ChangeNotifier {
       Intro.forAccept(link.id),
     );
     try {
-      await _office.send('POST', '/v1/invites/${link.id}/accept', {
+      await office.send('POST', '/v1/invites/${link.id}/accept', {
         'sealed': base64.encode(sealed),
       });
     } on PostError catch (e) {
@@ -202,11 +206,17 @@ class Friends extends ChangeNotifier {
     await _load();
   }
 
+  /// 수락을 눌렀지만 아직 끝내지 못한 사람인지. 서버에서는 이미 친구일 수 있다.
+  Future<bool> isJoining(String uid) async =>
+      (await _repository.accepts()).any((a) => a.owner == uid);
+
   /// 못 끝낸 수락을 다시 보내고 우편함을 확인한다. 여러 번 불러도 한 번에 하나만 돈다.
-  Future<void> sync() =>
+  /// 친구가 보낸 봉투는 열지 않고 돌려준다. '받았음'을 보내기 전까지 서버에 남는다.
+  Future<List<Map<String, dynamic>>> sync() =>
       _syncing ??= _sync().whenComplete(() => _syncing = null);
 
-  Future<void> _sync() async {
+  Future<List<Map<String, dynamic>>> _sync() async {
+    final envelopes = <Map<String, dynamic>>[];
     for (final pending in await _repository.accepts()) {
       try {
         final intro = Intro.open(
@@ -218,20 +228,25 @@ class Friends extends ChangeNotifier {
         );
         await _accept(pending.link, pending.owner, intro);
       } on PostError catch (e) {
-        if (e.canRetry) rethrow;
+        if (e.code == PostError.offline) rethrow;
+        // 서버가 가득 찼어도 우편함은 연다. 받아야 서버에 자리가 난다.
+        debugPrint('accept failed: ${e.code}');
       }
     }
 
     var after = '0';
     while (true) {
-      final box = await _office.send('GET', '/v1/inbox?after=$after');
+      final box = await office.send('GET', '/v1/inbox?after=$after');
       final items = box['items'];
       if (items is! List) throw const PostError(PostError.offline);
       for (final item in items) {
         if (item case {'id': final String id, 'mid': final String mid}) {
           after = id;
-          if (item['kind'] == 'accept') {
-            await _receiveAccept(item as Map<String, dynamic>, mid);
+          switch (item['kind']) {
+            case 'accept':
+              await _receiveAccept(item as Map<String, dynamic>, mid);
+            case 'envelope':
+              envelopes.add(item as Map<String, dynamic>);
           }
         } else {
           throw const PostError(PostError.offline);
@@ -242,8 +257,9 @@ class Friends extends ChangeNotifier {
     // 여기까지 왔으면 한 시간 전에 끝난 초대의 답은 모두 받았다. 서버와 이야기한
     // 뒤라서 휴대폰 시계가 틀려도 시각이 맞다.
     await _repository.deleteInvitesBefore(
-      _office.now().subtract(const Duration(hours: 1)),
+      office.now().subtract(const Duration(hours: 1)),
     );
+    return envelopes;
   }
 
   /// 누군가 내 초대를 수락했다. 소개가 열리지 않으면 친구로 넣지 않고 서버에서도 끊는다.
@@ -256,9 +272,9 @@ class Friends extends ChangeNotifier {
         .where((i) => i.link.id == inviteId)
         .firstOrNull;
     if (invite == null) {
-      final known = _find(from)?.state;
+      final known = find(from)?.state;
       if (known == null || known == FriendState.ended) {
-        await _office.send('DELETE', '/v1/friends/$from');
+        await office.send('DELETE', '/v1/friends/$from');
         return;
       }
       // 지난번에 저장까지 하고 '받았음'만 못 보냈다.
@@ -274,15 +290,15 @@ class Friends extends ChangeNotifier {
         );
       } on FormatException {
         debugPrint('intro refused');
-        await _office.send('DELETE', '/v1/friends/$from');
+        await office.send('DELETE', '/v1/friends/$from');
         return;
       }
       await _repository.addFriend(from, intro, inviteId);
       await _load();
-      if (_find(from) case final friend?) _joined[inviteId] = friend;
+      if (find(from) case final friend?) _joined[inviteId] = friend;
       notifyListeners();
     }
-    await _office.send('POST', '/v1/inbox/${item['id']}/ack');
+    await office.send('POST', '/v1/inbox/${item['id']}/ack');
   }
 
   static (String, Uint8List) _sealed(Map<String, dynamic> json, String who) {
@@ -324,7 +340,7 @@ class Friends extends ChangeNotifier {
     String uid,
     FriendState state,
   ) async {
-    await _office.send(method, path);
+    await office.send(method, path);
     await _repository.setState(uid, state);
     await _load();
   }

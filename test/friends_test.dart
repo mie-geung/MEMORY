@@ -14,154 +14,23 @@ import 'package:memory/src/state/friends.dart';
 import 'package:sodium/sodium.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'phones.dart';
 import 'support.dart';
 
-late Directory _dir;
-late Uri _server;
-
-/// 진짜 서버로 가는 길. 도중에 끊기거나 누군가 내용을 바꾸는 일을 흉내 낸다.
-class _Wire extends http.BaseClient {
-  final _real = http.Client();
-
-  bool offline = false;
-
-  /// 이 글로 끝나는 요청은 서버까지 가지만 답이 오지 않는다.
-  String? loseAnswerOf;
-
-  /// 서버의 답을 바꾼다.
-  Map<String, dynamic> Function(String path, Map<String, dynamic> json)? change;
-  final sent = <String>[];
-
-  /// 한 IP에서 등록할 수 있는 수가 정해져 있어 휴대폰마다 다른 IP인 척한다.
-  final ip = '10.0.0.${++_count}';
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (offline) throw const SocketException('offline');
-    final path = request.url.path;
-    sent.add('${request.method} $path');
-    request.headers['Memory-Test-Ip'] = ip;
-    final response = await http.Response.fromStream(await _real.send(request));
-    if (loseAnswerOf case final end? when path.endsWith(end)) {
-      throw http.ClientException('lost');
-    }
-    var body = response.bodyBytes;
-    if (change case final change? when response.statusCode == 200) {
-      body = utf8.encode(
-        jsonEncode(
-          change(path, jsonDecode(response.body) as Map<String, dynamic>),
-        ),
-      );
-    }
-    return http.StreamedResponse(Stream.value(body), response.statusCode);
-  }
-}
-
-class _Phone {
-  _Phone(this.name);
-
-  final String name;
-  final keys = MemoryKeyStore();
-  final wire = _Wire();
-  late final path = '${_dir.path}/${encodeId(utf8.encode(name))}.db';
-  DateTime Function()? clock;
-  late Friends friends;
-  late Database db;
-
-  /// 앱을 켠다. 다시 부르면 껐다 켠 것과 같다.
-  Future<void> open() async {
-    db = await testDatabase(path);
-    friends = await testFriends(
-      db: db,
-      client: wire,
-      keys: keys,
-      server: _server,
-      clock: clock,
-    );
-  }
-
-  Future<void> reopen() async {
-    await db.close();
-    await open();
-  }
-
-  Future<InviteLink> invite() async => (await friends.invite()).link;
-
-  List<String> get names => [for (final f in friends.friends) f.shownName];
-}
-
-int _count = 0;
-
-Future<_Phone> _phone(String name, {Uint8List? photo}) async {
-  final phone = _Phone('$name ${_count++}');
-  await phone.open();
-  await phone.friends.start(Me(name: name, photo: photo));
-  addTearDown(() => phone.db.close());
-  return phone;
-}
-
-Matcher _refused(String code) =>
-    throwsA(isA<PostError>().having((e) => e.code, 'code', code));
-
-Future<void> _befriend(_Phone a, _Phone b) async {
-  await b.friends.accept(await b.friends.read(await a.invite()));
-  await a.friends.sync();
-}
-
 Future<void> main() async {
-  late Process process;
   late Sodium sodium;
-
-  setUpAll(() async {
-    sodium = await SodiumInit.init();
-    _dir = await Directory.systemTemp.createTemp('friends');
-    final built = await Process.run('go', [
-      'build',
-      '-o',
-      '${_dir.path}/memoryd',
-      './cmd/memoryd',
-    ], workingDirectory: 'server');
-    expect(built.exitCode, 0, reason: '${built.stderr}');
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    _server = Uri.parse('http://127.0.0.1:${socket.port}');
-    await socket.close();
-    process = await Process.start(
-      '${_dir.path}/memoryd',
-      const [],
-      environment: {
-        'MEMORY_ADDR': _server.authority,
-        'MEMORY_DIR': '${_dir.path}/server',
-        'MEMORY_IP_HEADER': 'Memory-Test-Ip',
-      },
-    );
-    process.stdout.drain<void>();
-    process.stderr.drain<void>();
-    for (var i = 0; ; i++) {
-      try {
-        await http.get(_server.resolve('/healthz'));
-        break;
-      } on Exception {
-        if (i > 100) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-    }
-  });
-
-  tearDownAll(() async {
-    process.kill();
-    await process.exitCode;
-    await _dir.delete(recursive: true);
-  });
+  useServer();
+  setUpAll(() async => sodium = await SodiumInit.init());
 
   final photo = img.encodeJpg(img.Image(width: 256, height: 256));
 
   test('링크 하나로 서로 친구가 되고, 이름과 사진이 보인다', () async {
-    final a = await _phone('민지', photo: photo);
-    final b = await _phone('준호');
+    final a = await newPhone('민지', photo: photo);
+    final b = await newPhone('준호');
     final link = await a.invite();
 
-    final text = 'MEMORY에서 친구가 되어 주세요\n${link.on(_server)}';
-    final found = InviteLink.find(text, _server)!;
+    final text = 'MEMORY에서 친구가 되어 주세요\n${link.on(server)}';
+    final found = InviteLink.find(text, server)!;
     final invitation = await b.friends.read(found);
     expect(invitation.intro.name, '민지');
     expect(b.names, isEmpty, reason: '누르기 전에는 친구가 아니다');
@@ -191,32 +60,32 @@ Future<void> main() async {
   });
 
   test('쓴 초대, 없는 초대, 내 초대, 이미 친구인 초대를 구별한다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    final c = await _phone('다');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    final c = await newPhone('다');
     final link = await a.invite();
-    await expectLater(a.friends.read(link), _refused('own_invite'));
+    await expectLater(a.friends.read(link), refused('own_invite'));
     await b.friends.accept(await b.friends.read(link));
-    await expectLater(c.friends.read(link), _refused('ended'));
+    await expectLater(c.friends.read(link), refused('ended'));
     final none = InviteLink(encodeId(Uint8List(16)), link.secret);
-    await expectLater(c.friends.read(none), _refused('ended'));
+    await expectLater(c.friends.read(none), refused('ended'));
 
     final again = await a.invite();
     expect(again.id, isNot(link.id));
-    await expectLater(b.friends.read(again), _refused('already_friends'));
+    await expectLater(b.friends.read(again), refused('already_friends'));
     await c.friends.accept(await c.friends.read(again));
     expect(c.names, ['가'], reason: '이미 친구인 사람이 열어도 초대는 남는다');
   });
 
   test('초대는 보내기 전까지 다시 쓰고, 보냈으면 새로 만든다', () async {
-    final a = await _phone('가');
+    final a = await newPhone('가');
     final first = await a.friends.invite();
     expect((await a.invite()).id, first.link.id);
     await a.friends.setShared(first, shared: true);
     final second = await a.invite();
     expect(second.id, isNot(first.link.id));
     // 보낸 초대도 여전히 쓸 수 있다.
-    final b = await _phone('나');
+    final b = await newPhone('나');
     await b.friends.accept(await b.friends.read(first.link));
     await a.friends.sync();
     expect(a.names, ['나']);
@@ -224,9 +93,9 @@ Future<void> main() async {
 
   group('서버가 열쇠를 바꿔치기하면', () {
     test('초대를 받은 쪽이 거절한다', () async {
-      final a = await _phone('가');
-      final b = await _phone('나');
-      final evil = await _phone('악당');
+      final a = await newPhone('가');
+      final b = await newPhone('나');
+      final evil = await newPhone('악당');
       final link = await a.invite();
       final evilLink = await evil.invite();
       final evilKey = Identity.decode(sodium, evil.keys.value!);
@@ -241,7 +110,7 @@ Future<void> main() async {
       ]) {
         b.wire.change = (path, json) =>
             path.startsWith('/v1/invites/') ? {...json, ...swap} : json;
-        await expectLater(b.friends.read(link), _refused(Friends.brokenInvite));
+        await expectLater(b.friends.read(link), refused(Friends.brokenInvite));
       }
       expect(b.names, isEmpty);
       b.wire.change = null;
@@ -250,7 +119,7 @@ Future<void> main() async {
     });
 
     test('초대한 쪽도 거절하고 서버에서 끊는다', () async {
-      final evil = await _phone('악당');
+      final evil = await newPhone('악당');
       final evilKey = Identity.decode(sodium, evil.keys.value!);
       final evilSealed = await _sealedOf((await evil.invite()).id, evil);
       for (final swap in <Map<String, dynamic> Function(String)>[
@@ -259,8 +128,8 @@ Future<void> main() async {
         // 내가 만든 소개를 그대로 되돌려 준다.
         (own) => {'sealed': own},
       ]) {
-        final a = await _phone('가');
-        final b = await _phone('나');
+        final a = await newPhone('가');
+        final b = await newPhone('나');
         final link = await a.invite();
         final own = await _sealedOf(link.id, b);
         await b.friends.accept(await b.friends.read(link));
@@ -281,18 +150,18 @@ Future<void> main() async {
   });
 
   group('서버와 초대한 사람이 짜고 이미 친구인 사람인 척하면', () {
-    late _Phone a, minji, evil;
+    late Phone a, minji, evil;
     late Identity minjiKey, evilKey;
 
     Friend known() => a.friends.friends.single;
 
     setUp(() async {
-      a = await _phone('가');
-      minji = await _phone('민지');
-      evil = await _phone('악당');
+      a = await newPhone('가');
+      minji = await newPhone('민지');
+      evil = await newPhone('악당');
       minjiKey = Identity.decode(sodium, minji.keys.value!);
       evilKey = Identity.decode(sodium, evil.keys.value!);
-      await _befriend(a, minji);
+      await befriend(a, minji);
     });
 
     /// 민지의 이름표에 악당의 잠금용 열쇠를 붙인 소개.
@@ -313,7 +182,7 @@ Future<void> main() async {
               'sealed': forged(link.secret, Intro.forInvite),
             }
           : json;
-      await expectLater(a.friends.read(link), _refused(Friends.brokenInvite));
+      await expectLater(a.friends.read(link), refused(Friends.brokenInvite));
       expect(known().boxPublic, minjiKey.boxPublic);
     });
 
@@ -369,7 +238,7 @@ Future<void> main() async {
   });
 
   test('우편함의 답이 이상하면 연결되지 않은 것으로 본다', () async {
-    final a = await _phone('가');
+    final a = await newPhone('가');
     for (final item in [
       {'id': '1', 'kind': 'accept', 'mid': 3},
       {'id': 1, 'kind': 'accept', 'mid': 'x'},
@@ -381,23 +250,23 @@ Future<void> main() async {
               'more': false,
             }
           : json;
-      await expectLater(a.friends.sync(), _refused(PostError.offline));
+      await expectLater(a.friends.sync(), refused(PostError.offline));
     }
   });
 
   test('비밀 값이 틀린 링크는 열리지 않는다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
     final link = await a.invite();
     await expectLater(
       b.friends.read(InviteLink(link.id, Uint8List(32))),
-      _refused(Friends.brokenInvite),
+      refused(Friends.brokenInvite),
     );
   });
 
   test('시계가 한 시간 틀린 휴대폰도 친구가 된다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
     b.clock = () => DateTime.now().subtract(const Duration(hours: 1));
     a.clock = () => DateTime.now().add(const Duration(days: 30));
     await a.reopen();
@@ -418,12 +287,12 @@ Future<void> main() async {
   });
 
   test('누른 뒤 연결이 끊겨도, 답만 못 받아도 나중에 이어서 친구가 된다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    final c = await _phone('다');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    final c = await newPhone('다');
     final toB = await b.friends.read(await a.invite());
     b.wire.offline = true;
-    await expectLater(b.friends.accept(toB), _refused(PostError.offline));
+    await expectLater(b.friends.accept(toB), refused(PostError.offline));
     expect(b.names, isEmpty);
     b.wire.offline = false;
     await b.reopen();
@@ -432,7 +301,7 @@ Future<void> main() async {
 
     final toC = await c.friends.read(await a.invite());
     c.wire.loseAnswerOf = '/accept';
-    await expectLater(c.friends.accept(toC), _refused(PostError.offline));
+    await expectLater(c.friends.accept(toC), refused(PostError.offline));
     c.wire.loseAnswerOf = null;
     await c.reopen();
     await c.friends.sync();
@@ -442,13 +311,13 @@ Future<void> main() async {
   });
 
   test('기다리는 사이 초대가 끝났으면 다시 묻지 않는다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    final c = await _phone('다');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    final c = await newPhone('다');
     final link = await a.invite();
     final toB = await b.friends.read(link);
     b.wire.offline = true;
-    await expectLater(b.friends.accept(toB), _refused(PostError.offline));
+    await expectLater(b.friends.accept(toB), refused(PostError.offline));
     await c.friends.accept(await c.friends.read(link));
     b.wire.offline = false;
     await b.friends.sync();
@@ -457,14 +326,14 @@ Future<void> main() async {
   });
 
   test('친구를 저장하고 받았음을 못 보내도 친구를 끊지 않는다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
+    final a = await newPhone('가');
+    final b = await newPhone('나');
     await b.friends.accept(await b.friends.read(await a.invite()));
     a.wire.change = (path, json) {
       a.wire.offline = path == '/v1/inbox';
       return json;
     };
-    await expectLater(a.friends.sync(), _refused(PostError.offline));
+    await expectLater(a.friends.sync(), refused(PostError.offline));
     a.wire
       ..change = null
       ..offline = false;
@@ -475,9 +344,9 @@ Future<void> main() async {
   });
 
   test('끊은 친구를 다시 초대할 수 있다. 끊긴 쪽은 묻지 않고 이어진다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    await _befriend(a, b);
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    await befriend(a, b);
     await a.friends.rename(a.friends.friends.single, ' 나의\n친구 ');
     expect(a.names, ['나의 친구']);
     await a.friends.unfriend(a.friends.friends.single);
@@ -485,7 +354,7 @@ Future<void> main() async {
 
     await expectLater(
       b.friends.read(await a.invite()),
-      _refused('already_friends'),
+      refused('already_friends'),
     );
     await a.friends.sync();
     expect(a.names, ['나의 친구'], reason: '바꿔 부르던 이름은 남는다');
@@ -494,9 +363,9 @@ Future<void> main() async {
   });
 
   test('차단한 사람의 초대는 풀기 전에는 받지 않는다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    await _befriend(a, b);
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    await befriend(a, b);
     await b.friends.block(b.friends.friends.single);
     expect(b.names, isEmpty);
     final link = await a.invite();
@@ -511,28 +380,28 @@ Future<void> main() async {
   });
 
   test('연결되지 않으면 끊기와 차단이 된 척하지 않는다', () async {
-    final a = await _phone('가');
-    final b = await _phone('나');
-    await _befriend(a, b);
+    final a = await newPhone('가');
+    final b = await newPhone('나');
+    await befriend(a, b);
     a.wire.offline = true;
     await expectLater(
       a.friends.block(a.friends.friends.single),
-      _refused(PostError.offline),
+      refused(PostError.offline),
     );
     await expectLater(
       a.friends.unfriend(a.friends.friends.single),
-      _refused(PostError.offline),
+      refused(PostError.offline),
     );
     expect(a.names, ['나']);
   });
 
   test('서버에는 이름이 남지 않는다', () async {
-    final a = await _phone('서버가모르는이름');
-    final b = await _phone('SecretNameOfB');
+    final a = await newPhone('서버가모르는이름');
+    final b = await newPhone('SecretNameOfB');
     await b.friends.accept(await b.friends.read(await a.invite()));
     var bytes = 0;
     await for (final f in Directory(
-      '${_dir.path}/server',
+      '${world.path}/server',
     ).list(recursive: true)) {
       if (f is! File) continue;
       final data = await f.readAsBytes();
@@ -545,14 +414,14 @@ Future<void> main() async {
   });
 
   test('와이파이 로그인 화면이 답하면 연결되지 않은 것으로 본다', () async {
-    final a = await _phone('가');
+    final a = await newPhone('가');
     a.wire.change = (_, _) => throw http.ClientException('portal');
-    await expectLater(a.friends.invite(), _refused(PostError.offline));
+    await expectLater(a.friends.invite(), refused(PostError.offline));
   });
 
   group('열쇠', () {
     test('앱을 다시 깔아 열쇠만 남았으면 지우고 새로 시작한다', () async {
-      final a = await _phone('가');
+      final a = await newPhone('가');
       await a.db.close();
       await File(a.path).delete();
       await a.open();
@@ -561,7 +430,7 @@ Future<void> main() async {
     });
 
     test('열쇠를 읽지 못하면 오류를 내고, 지우거나 덮어쓰지 않는다', () async {
-      final a = await _phone('가');
+      final a = await newPhone('가');
       final key = a.keys.value;
       a.keys.locked = true;
       await expectLater(a.reopen(), throwsA(isA<PlatformException>()));
@@ -572,23 +441,23 @@ Future<void> main() async {
     });
 
     test('기록만 남고 열쇠가 없으면 알리고, 새로 시작하면 옛 친구는 끝난다', () async {
-      final a = await _phone('가');
-      final b = await _phone('나');
-      await _befriend(a, b);
+      final a = await newPhone('가');
+      final b = await newPhone('나');
+      await befriend(a, b);
       a.keys.value = null;
       await a.reopen();
       expect((a.friends.keyLost, a.friends.ready), (true, false));
       await a.friends.start(a.friends.me!);
       expect(a.friends.keyLost, isFalse);
       expect(a.names, isEmpty);
-      await _befriend(a, b);
+      await befriend(a, b);
       expect(a.names, ['나']);
     });
 
     test('새로 시작하다 꺼져도 새 열쇠와 옛 친구가 섞이지 않는다', () async {
-      final a = await _phone('가');
-      final b = await _phone('나');
-      await _befriend(a, b);
+      final a = await newPhone('가');
+      final b = await newPhone('나');
+      await befriend(a, b);
       a.keys.value = null;
       await a.reopen();
       // 열쇠를 저장하려는 때 기록에는 이미 옛 친구가 없어야 한다.
@@ -609,7 +478,7 @@ Future<void> main() async {
     });
 
     test('비밀 열쇠는 기록 파일에 없다', () async {
-      final a = await _phone('가');
+      final a = await newPhone('가');
       await a.invite();
       final saved = jsonDecode(a.keys.value!) as Map<String, dynamic>;
       final file = latin1.decode(await File(a.path).readAsBytes());
@@ -712,7 +581,7 @@ Future<void> main() async {
   });
 
   test('S2까지 쓰던 기록에서 올라와도 카드가 그대로다', () async {
-    final path = '${_dir.path}/v1.db';
+    final path = '${world.path}/v1.db';
     final old = await databaseFactoryFfiNoIsolate.openDatabase(
       path,
       options: OpenDatabaseOptions(
@@ -750,23 +619,28 @@ Future<void> main() async {
       for (final r in await db.query(
         'sqlite_master',
         where:
-            "type = 'table' AND name IN ('me','friends','invites','accepts')",
+            "type = 'table' AND name NOT IN ('cards', 'cutouts') "
+            "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_%'",
         orderBy: 'name',
       ))
         r['sql'],
     ];
-    final fresh = await testDatabase('${_dir.path}/v2.db');
+    Future<List<Object?>> cardColumns(Database db) async => [
+      for (final r in await db.rawQuery('PRAGMA table_info(cards)')) r['name'],
+    ];
+    final fresh = await testDatabase('${world.path}/new.db');
     addTearDown(fresh.close);
     expect(await tables(db), await tables(fresh));
-    expect(await tables(db), hasLength(4));
+    expect(await tables(db), hasLength(7));
+    expect(await cardColumns(db), await cardColumns(fresh));
   });
 }
 
 /// 서버가 가지고 있는 잠긴 소개.
-Future<String> _sealedOf(String inviteId, _Phone viewer) async {
+Future<String> _sealedOf(String inviteId, Phone viewer) async {
   final office = PostOffice(
     Identity.decode(await SodiumInit.init(), viewer.keys.value!),
-    server: _server,
+    server: server,
   );
   final answer = await office.send('GET', '/v1/invites/$inviteId');
   office.close();

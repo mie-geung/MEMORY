@@ -1,8 +1,7 @@
 {
   "@@locale": "ko",
-  "homeTitle": "사진",
   "recent": "최근",
-  "draftBadge": "쓰는 중",
+  "draftBadge": "꾸미는 중",
   "emptyTitle": "사진 뒤에 한마디 적어 보세요",
   "emptyBody": "사진을 고르고, 뒤집어서, 아무 데나 써요.",
   "pickPhoto": "사진 고르기",
@@ -143,6 +142,104 @@
     "placeholders": {
       "link": {
         "type": "String"
+      }
+    }
+  },
+  "received": "받은 사진",
+  "mine": "내 사진",
+  "receivedEmptyTitle": "아직 받은 사진이 없어요",
+  "receivedEmptyBody": "친구가 보낸 사진이 여기에 모여요.",
+  "receiveFailed": "받은 사진을 저장하지 못했어요. 저장 공간을 비우고 다시 해 주세요.",
+  "newPhoto": "새 사진",
+  "justNow": "방금",
+  "someone": "친구",
+  "sending": "보내는 중",
+  "sendWhenOnline": "연결되면 보내요",
+  "notDelivered": "보내지 못함",
+  "send": "보내기",
+  "sendAgain": "다시 보내기",
+  "sendLater": "나중에 보내기",
+  "sendTo": "누구에게 보낼까요",
+  "sendHint": "사진을 위로 밀면 보내져요",
+  "sendChoose": "보낼 친구를 골라 주세요",
+  "sendNobodyBody": "친구를 초대하면 이 사진을 보낼 수 있어요.\n사진은 내 사진에 있어요.",
+  "sentToAll": "친구 모두에게 보낸 사진이에요",
+  "photoSent": "사진을 보냈어요",
+  "willSend": "연결되면 보낼게요",
+  "sendWhenRoom": "자리가 나면 보내요",
+  "willSendRoom": "자리가 나면 보낼게요",
+  "storageFull": "맡긴 사진이 많아 기다리고 있어요. 친구가 받으면 이어서 보낼게요.",
+  "serverFull": "지금은 서버에 자리가 없어요. 자리가 나면 이어서 할게요.",
+  "tooLate": "이미 보내서 되돌릴 수 없어요",
+  "tooBig": "꾸민 것이 너무 많아 보낼 수 없어요. 조금 지우고 다시 해 주세요.",
+  "openPhoto": "열어 보기",
+  "toOne": "{name}에게",
+  "@toOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toMany": "{name} 외 {count}명에게",
+  "@toMany": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendPeople": "{names} · {count}명",
+  "@sendPeople": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingTo": "{names}에게 보내는 중",
+  "@sendingTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "notDeliveredTo": "{names}에게 보내지 못했어요",
+  "@notDeliveredTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "tooManyChosen": "한 번에 {count}명까지 보낼 수 있어요",
+  "@tooManyChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "arrivedFrom": "{names}에게서",
+  "@arrivedFrom": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "arrived": "{count, plural, =1{사진이 도착했어요} other{사진 {count}장이 도착했어요}}",
+  "@arrived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   }

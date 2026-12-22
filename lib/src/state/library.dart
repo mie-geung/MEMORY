@@ -18,17 +18,31 @@ class Library extends ChangeNotifier {
 
   List<CardInfo> _cards = [];
   List<Cutout> _cutouts = [];
+  Map<String, List<Delivery>> _deliveries = {};
 
   /// 최근에 만든 것부터.
   List<CardInfo> get cards => _cards;
   List<Cutout> get cutouts => _cutouts;
+  List<CardInfo> get received => [
+    for (final c in _cards)
+      if (c.isReceived) c,
+  ];
+  List<CardInfo> get mine => [
+    for (final c in _cards)
+      if (!c.isReceived) c,
+  ];
+
+  /// 이 카드를 누구에게 보냈는지. 보낸 적이 없으면 비어 있다.
+  List<Delivery> deliveriesOf(String cardId) => _deliveries[cardId] ?? const [];
 
   Future<void> load() async {
     _cards = await _repository.cards();
     _cutouts = await _repository.cutouts();
+    _deliveries = await _repository.deliveries();
     notifyListeners();
+    final outgoing = await _repository.outgoingFiles();
     try {
-      await files.removeUnused(_cards);
+      await files.removeUnused(_cards, outgoing: outgoing);
     } on FileSystemException catch (e) {
       // 정리는 다음에 켤 때 다시 한다.
       debugPrint('cleanup failed: ${e.osError}');
@@ -38,11 +52,17 @@ class Library extends ChangeNotifier {
   /// 카드의 그림 기록까지 읽는다. 읽을 수 없으면 null.
   Future<PhotoCard?> open(String id) => _repository.card(id);
 
-  static String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
+  int _lastId = 0;
+
+  /// 만든 시각으로 짓는다. 한꺼번에 여러 장이 와도 겹치지 않는다.
+  String newId() {
+    final now = DateTime.now().microsecondsSinceEpoch;
+    return '${_lastId = now > _lastId ? now : _lastId + 1}';
+  }
 
   /// 고른 사진을 앱 안으로 복사해 새 카드를 만든다. 아직 저장하지는 않는다.
   Future<PhotoCard> newCard(String photoPath) async {
-    final id = _newId();
+    final id = newId();
     final now = DateTime.now();
     return PhotoCard(
       id: id,
@@ -57,6 +77,21 @@ class Library extends ChangeNotifier {
     _put(card.info);
   }
 
+  /// 이미 저장된 카드를 목록에 넣는다.
+  void add(CardInfo card) => _put(card);
+
+  Future<void> refreshDeliveries() async {
+    _deliveries = await _repository.deliveries();
+    notifyListeners();
+  }
+
+  Future<void> markSeen(CardInfo card) async {
+    if (!card.isNew) return;
+    final now = DateTime.now();
+    await _repository.setSeen(card.id, now);
+    if (_cards.any((c) => c.id == card.id)) _put(card.seen(now));
+  }
+
   void _put(CardInfo card) {
     final i = _cards.indexWhere((c) => c.id == card.id);
     _cards = [..._cards];
@@ -64,7 +99,11 @@ class Library extends ChangeNotifier {
       _cards[i] = card;
     } else {
       _cards.add(card);
-      _cards.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      // 서버의 시각은 초까지라, 함께 온 것은 나중에 받은 것이 앞이다.
+      _cards.sort((a, b) {
+        final at = b.createdAt.compareTo(a.createdAt);
+        return at != 0 ? at : b.id.compareTo(a.id);
+      });
     }
     notifyListeners();
   }
@@ -90,17 +129,18 @@ class Library extends ChangeNotifier {
       for (final c in _cards)
         if (c.id != card.id) c,
     ];
-    notifyListeners();
+    await refreshDeliveries();
     return () async {
-      if (deleted == null) return;
+      if (deleted['cards']!.isEmpty) return;
       await _repository.restore(deleted);
       _put(card);
+      await refreshDeliveries();
     };
   }
 
   Future<Cutout> addCutout(Uint8List png, Size size) async {
     final cutout = Cutout(
-      file: await files.writeCutout(png, _newId()),
+      file: await files.writeCutout(png, newId()),
       size: size,
       addedAt: DateTime.now(),
     );

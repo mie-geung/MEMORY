@@ -9,6 +9,15 @@ abstract final class MemoryColors {
   static const paper = Color(0xFFF7F5F0);
   static const ink = Color(0xFF111111);
   static const secondary = Color(0xFF8A8A8E);
+
+  /// 새 사진 점과 보내지 못한 것.
+  static const alert = Color(0xFFFF383C);
+
+  /// 작은 글씨에 쓰는 빨강. 흰 바탕에서도 읽힌다.
+  static const alertText = Color(0xFFD70015);
+
+  /// 고르지 않은 제목.
+  static const faint = Color(0xFFB9B7B2);
   static const line = Color(0xFFE2E0DB);
 
   /// 사진 위에 얹는 반투명 도구 알약.
@@ -19,7 +28,7 @@ abstract final class MemoryColors {
     ink,
     card,
     secondary,
-    Color(0xFFFF383C),
+    alert,
     Color(0xFFF2994A),
     Color(0xFF2BA84A),
     Color(0xFF2F6FE4),

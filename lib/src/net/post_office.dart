@@ -72,10 +72,50 @@ class PostOffice {
     String path, [
     Map<String, Object?>? json,
   ]) async {
+    final body = await _send(
+      method,
+      path,
+      json == null ? Uint8List(0) : utf8.encode(jsonEncode(json)),
+    );
+    if (body.isEmpty) return const {};
+    try {
+      return jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+    } on Object catch (e) {
+      // 우리 서버가 아니라 와이파이 로그인 화면 같은 것이 답했다.
+      if (e is! FormatException && e is! TypeError) rethrow;
+      throw const PostError(PostError.offline);
+    }
+  }
+
+  /// 꾸러미를 올린다. 이미 올린 것을 다시 올려도 된다.
+  Future<void> upload(String blob, Uint8List bytes) =>
+      _send('PUT', '/v1/blobs/$blob', bytes, timeout: _slow);
+
+  /// 꾸러미를 받는다. [size]보다 크면 도중에 그만둔다.
+  Future<Uint8List> download(String blob, int size) => _send(
+    'GET',
+    '/v1/blobs/$blob',
+    Uint8List(0),
+    timeout: _slow,
+    // 거절은 꾸러미보다 길 수 있다.
+    max: size < 4096 ? 4096 : size,
+  );
+
+  /// 느린 인터넷에서도 12MB가 오갈 만한 시간.
+  static const _slow = Duration(minutes: 3);
+
+  Future<Uint8List> _send(
+    String method,
+    String path,
+    Uint8List content, {
+    Duration timeout = _timeout,
+    int max = 32 << 20,
+  }) async {
     final fixed = <String>{};
     while (true) {
-      final (status, body) = await _once(method, path, json);
-      if (status == HttpStatus.noContent) return const {};
+      final (status, body) = await _once(method, path, content, timeout, max);
+      if (status == HttpStatus.noContent) return Uint8List(0);
+      if (status == HttpStatus.ok) return body;
       final Map<String, dynamic> answer;
       try {
         answer = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
@@ -84,7 +124,6 @@ class PostOffice {
         if (e is! FormatException && e is! TypeError) rethrow;
         throw const PostError(PostError.offline);
       }
-      if (status == HttpStatus.ok) return answer;
       final code = switch (answer['error']) {
         final String code => code,
         _ => PostError.offline,
@@ -111,9 +150,10 @@ class PostOffice {
   Future<(int, Uint8List)> _once(
     String method,
     String path,
-    Map<String, Object?>? json,
+    Uint8List body,
+    Duration timeout,
+    int max,
   ) async {
-    final body = json == null ? Uint8List(0) : utf8.encode(jsonEncode(json));
     final time = '${now().millisecondsSinceEpoch ~/ 1000}';
     final nonce = encodeId(me.sodium.randombytes.buf(16));
     final hash = encodeId(sha256.convert(body).bytes);
@@ -143,8 +183,13 @@ class PostOffice {
     try {
       return await () async {
         final response = await _client.send(request);
-        return (response.statusCode, await response.stream.toBytes());
-      }().timeout(_timeout);
+        final bytes = BytesBuilder(copy: false);
+        await for (final part in response.stream) {
+          bytes.add(part);
+          if (bytes.length > max) throw http.ClientException('too long');
+        }
+        return (response.statusCode, bytes.takeBytes());
+      }().timeout(timeout);
     } on Exception catch (e) {
       if (e is IOException ||
           e is http.ClientException ||

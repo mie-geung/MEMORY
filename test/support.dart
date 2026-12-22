@@ -9,20 +9,24 @@ import 'package:memory/src/data/database.dart';
 import 'package:memory/src/data/file_store.dart';
 import 'package:memory/src/data/friend_repository.dart';
 import 'package:memory/src/data/key_store.dart';
+import 'package:memory/src/data/mail_repository.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/net/post_office.dart';
 import 'package:memory/src/state/friends.dart';
 import 'package:memory/src/state/library.dart';
+import 'package:memory/src/state/mail.dart';
 import 'package:sodium/sodium.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// 저장이 느리거나 실패하는 휴대폰을 흉내 낸다.
 class TestLibrary extends Library {
-  TestLibrary(super.repository, super.files, this.friends);
+  TestLibrary(super.repository, super.files, this.friends, this.db);
 
   /// 이름을 정하고 시작한 사람. 서버에는 닿지 못한다.
   final Friends friends;
+  final Database db;
+  late final mail = Mail(this, friends, MailRepository(db));
 
   Duration delay = Duration.zero;
   bool full = false;
@@ -40,7 +44,7 @@ Future<TestLibrary> testLibrary(Directory dir) async {
   final db = await testDatabase();
   final friends = await testFriends(db: db, client: offline);
   await friends.start(const Me(name: '하늘'));
-  return TestLibrary(CardRepository(db), FileStore(dir), friends);
+  return TestLibrary(CardRepository(db), FileStore(dir), friends, db);
 }
 
 /// [path]를 주면 진짜 파일에 저장한다.

@@ -1,6 +1,5 @@
 {
   "@@locale": "en",
-  "homeTitle": "Photos",
   "recent": "Recent",
   "draftBadge": "Draft",
   "emptyTitle": "Write on the back of a photo",
@@ -143,6 +142,104 @@
     "placeholders": {
       "link": {
         "type": "String"
+      }
+    }
+  },
+  "received": "Received",
+  "mine": "Mine",
+  "receivedEmptyTitle": "No photos from friends yet",
+  "receivedEmptyBody": "Photos your friends send show up here.",
+  "receiveFailed": "Couldn’t save the photo. Free up some space and try again.",
+  "newPhoto": "New photo",
+  "justNow": "Just now",
+  "someone": "A friend",
+  "sending": "Sending",
+  "sendWhenOnline": "Sends when online",
+  "notDelivered": "Not sent",
+  "send": "Send",
+  "sendAgain": "Send again",
+  "sendLater": "Send later",
+  "sendTo": "Who’s it for?",
+  "sendHint": "Slide the photo up to send",
+  "sendChoose": "Choose who gets it",
+  "sendNobodyBody": "Invite a friend to send this photo.\nIt’s saved in Mine.",
+  "sentToAll": "Everyone already has this photo",
+  "photoSent": "Photo sent",
+  "willSend": "It’ll send when you’re online",
+  "sendWhenRoom": "Sends when there’s room",
+  "willSendRoom": "It’ll send when there’s room",
+  "storageFull": "Too many photos are waiting to be opened. We’ll send this once your friends get theirs.",
+  "serverFull": "The server is full right now. We’ll continue when there’s room.",
+  "tooLate": "Already sent, so it can’t be undone",
+  "tooBig": "There’s too much on this photo to send. Remove a little and try again.",
+  "openPhoto": "Open",
+  "toOne": "To {name}",
+  "@toOne": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "toMany": "To {name} +{count}",
+  "@toMany": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendPeople": "{count, plural, =1{{names}} other{{names} · {count} people}}",
+  "@sendPeople": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sendingTo": "Sending to {names}",
+  "@sendingTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "notDeliveredTo": "Couldn’t send to {names}",
+  "@notDeliveredTo": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "tooManyChosen": "You can send to up to {count} people at once",
+  "@tooManyChosen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "arrivedFrom": "From {names}",
+  "@arrivedFrom": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "arrived": "{count, plural, =1{A photo for you} other{{count} photos for you}}",
+  "@arrived": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   }

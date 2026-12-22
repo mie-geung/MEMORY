@@ -10,9 +10,12 @@ enum CardSide { front, back }
 /// 카드 한쪽 면에 놓인 것 하나. 바꿀 때는 새로 만든다(실행 취소가 쉬워진다).
 /// 목록의 순서가 곧 그린 순서다.
 sealed class CardItem {
-  const CardItem(this.id);
+  const CardItem(this.id, {this.extra = const {}});
 
   final int id;
+
+  /// 더 새 버전의 앱이 적은, 이 버전은 모르는 칸. 다시 저장할 때 그대로 적는다.
+  final Map<String, Object?> extra;
 
   Object? toJson();
 
@@ -25,20 +28,35 @@ sealed class CardItem {
         'stroke' => StrokeItem._fromJson(j),
         'text' => TextItem._fromJson(j),
         'sticker' => StickerItem._fromJson(j),
-        _ => UnknownItem(json),
+        _ => UnknownItem(_clean(json)),
       };
     } on FormatException {
-      // 무한대는 다시 저장할 수 없어서 그 숫자만 비운다.
-      return UnknownItem(
-        jsonDecode(jsonEncode(json, toEncodable: (_) => null)),
-      );
+      return UnknownItem(_clean(json));
       // 저장된 값의 모양이 다르면 TypeError가 난다.
       // ignore: avoid_catching_errors
     } on TypeError {
-      return UnknownItem(json);
+      return UnknownItem(_clean(json));
     }
   }
+
+  static Map<String, Object?> _extraOf(
+    Map<String, Object?> j,
+    Set<String> known,
+  ) => {
+    for (final MapEntry(:key, :value) in j.entries)
+      if (!known.contains(key)) key: _clean(value),
+  };
 }
+
+/// 무한대는 다시 저장할 수 없어서 그 숫자만 비운다.
+Object? _clean(Object? json) => switch (json) {
+  final double n when !n.isFinite => null,
+  final List<Object?> list => [for (final v in list) _clean(v)],
+  final Map<Object?, Object?> map => {
+    for (final MapEntry(:key, :value) in map.entries) '$key': _clean(value),
+  },
+  _ => json,
+};
 
 /// 이 버전의 앱이 읽지 못하는 것. 그리지는 않고 그대로 보관한다.
 class UnknownItem extends CardItem {
@@ -64,6 +82,7 @@ class StrokeItem extends CardItem {
     required this.points,
     required this.color,
     required this.width,
+    super.extra,
   });
 
   final List<StrokePoint> points;
@@ -72,6 +91,7 @@ class StrokeItem extends CardItem {
 
   @override
   Map<String, Object?> toJson() => {
+    ...extra,
     'type': 'stroke',
     'id': id,
     'color': color.toARGB32(),
@@ -89,9 +109,16 @@ class StrokeItem extends CardItem {
   static StrokeItem _fromJson(Map<String, Object?> j) {
     final flat = [for (final v in j['points'] as List) _number(v)];
     return StrokeItem(
-      j['id'] as int,
+      _id(j),
       color: Color(j['color'] as int),
       width: _number(j['width']),
+      extra: CardItem._extraOf(j, const {
+        'type',
+        'id',
+        'color',
+        'width',
+        'points',
+      }),
       points: [
         for (var i = 0; i + 2 < flat.length; i += 3)
           StrokePoint(Offset(flat[i], flat[i + 1]), flat[i + 2].toInt()),
@@ -107,6 +134,7 @@ sealed class PlacedItem extends CardItem {
     required this.center,
     this.scale = 1,
     this.rotation = 0,
+    super.extra,
   });
 
   final Offset center;
@@ -115,7 +143,10 @@ sealed class PlacedItem extends CardItem {
 
   PlacedItem place({Offset? center, double? scale, double? rotation});
 
+  static const _placeKeys = {'type', 'id', 'x', 'y', 'scale', 'rotation'};
+
   Map<String, Object?> _placeJson() => {
+    ...extra,
     'id': id,
     'x': _round(center.dx),
     'y': _round(center.dy),
@@ -132,6 +163,7 @@ class TextItem extends PlacedItem {
     required super.center,
     super.scale,
     super.rotation,
+    super.extra,
   });
 
   final String text;
@@ -144,6 +176,7 @@ class TextItem extends PlacedItem {
     center: center,
     scale: scale,
     rotation: rotation,
+    extra: extra,
   );
 
   @override
@@ -154,23 +187,29 @@ class TextItem extends PlacedItem {
     center: center ?? this.center,
     scale: scale ?? this.scale,
     rotation: rotation ?? this.rotation,
+    extra: extra,
   );
 
   @override
   Map<String, Object?> toJson() => {
-    'type': 'text',
     ..._placeJson(),
+    'type': 'text',
     'text': text,
     'color': color.toARGB32(),
   };
 
   static TextItem _fromJson(Map<String, Object?> j) => TextItem(
-    j['id'] as int,
+    _id(j),
     text: j['text'] as String,
     color: Color(j['color'] as int),
     center: _center(j),
     scale: _number(j['scale']),
     rotation: _number(j['rotation']),
+    extra: CardItem._extraOf(j, const {
+      ...PlacedItem._placeKeys,
+      'text',
+      'color',
+    }),
   );
 }
 
@@ -182,6 +221,7 @@ class StickerItem extends PlacedItem {
     required super.center,
     super.scale,
     super.rotation,
+    super.extra,
   });
 
   /// 파일 이름만 적는다. 앱을 업데이트하면 폴더 위치가 바뀌기 때문이다.
@@ -197,31 +237,46 @@ class StickerItem extends PlacedItem {
         center: center ?? this.center,
         scale: scale ?? this.scale,
         rotation: rotation ?? this.rotation,
+        extra: extra,
       );
 
   @override
   Map<String, Object?> toJson() => {
-    'type': 'sticker',
     ..._placeJson(),
+    'type': 'sticker',
     'file': file,
     'w': _round(size.width),
     'h': _round(size.height),
   };
 
   static StickerItem _fromJson(Map<String, Object?> j) => StickerItem(
-    j['id'] as int,
+    _id(j),
     file: j['file'] as String,
     size: Size(_number(j['w']), _number(j['h'])),
     center: _center(j),
     scale: _number(j['scale']),
     rotation: _number(j['rotation']),
+    extra: CardItem._extraOf(j, const {
+      ...PlacedItem._placeKeys,
+      'file',
+      'w',
+      'h',
+    }),
   );
 }
 
-/// 1e999처럼 무한대로 읽히는 숫자는 그릴 수도 다시 저장할 수도 없다.
+/// 1e999(무한대)나 1e308처럼 터무니없는 숫자는 그릴 수도 반올림할 수도 없다.
 double _number(Object? v) {
   final n = (v as num).toDouble();
-  return n.isFinite ? n : throw const FormatException('Not a finite number');
+  return n.abs() <= 1e9
+      ? n
+      : throw const FormatException('Not a usable number');
+}
+
+/// 다음 번호를 만들 때 넘치지 않을 만큼만 받는다.
+int _id(Map<String, Object?> j) {
+  final id = j['id'] as int;
+  return id.abs() <= 1 << 50 ? id : throw const FormatException('Bad item id');
 }
 
 Offset _center(Map<String, Object?> j) =>
@@ -237,6 +292,8 @@ class CardInfo {
     required this.createdAt,
     required this.updatedAt,
     this.isDraft = true,
+    this.from,
+    this.seenAt,
   });
 
   final String id;
@@ -249,6 +306,25 @@ class CardInfo {
   /// 아직 '완료'를 누르지 않은 카드.
   final bool isDraft;
 
+  /// 보내 준 친구의 이름표. 내가 만든 카드면 null.
+  final String? from;
+
+  /// 받은 카드를 처음 열어 본 때.
+  final DateTime? seenAt;
+
+  bool get isReceived => from != null;
+  bool get isNew => isReceived && seenAt == null;
+
+  CardInfo seen(DateTime at) => CardInfo(
+    id: id,
+    photo: photo,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    isDraft: isDraft,
+    from: from,
+    seenAt: at,
+  );
+
   /// 홈에 쓰는 앞면 미리보기. 카드가 바뀌면 이름도 바뀌어 옛 그림을 쓰지 않는다.
   String get previewFile =>
       '$previewPrefix${updatedAt.millisecondsSinceEpoch}.jpg';
@@ -260,7 +336,12 @@ class CardInfo {
     createdAt: _time(r['created_at']),
     updatedAt: _time(r['updated_at']),
     isDraft: r['is_draft'] == 1,
+    from: r['peer'] as String?,
+    seenAt: _seen(r),
   );
+
+  static DateTime? _seen(Map<String, Object?> r) =>
+      r['seen_at'] == null ? null : _time(r['seen_at']);
 }
 
 DateTime _time(Object? ms) => DateTime.fromMillisecondsSinceEpoch(ms as int);
@@ -273,12 +354,21 @@ class PhotoCard extends CardInfo {
     required super.createdAt,
     required super.updatedAt,
     super.isDraft,
+    super.from,
+    super.seenAt,
     this.front = const [],
     this.back = const [],
+    this.frontMeta = const {},
+    this.backMeta = const {},
   });
 
   final List<CardItem> front;
   final List<CardItem> back;
+
+  /// 면의 기록에서 물건 목록을 뺀 나머지(형식 버전과 모르는 칸).
+  /// 더 새 버전이 만든 카드를 다시 저장해도 그대로 남긴다.
+  final Map<String, Object?> frontMeta;
+  final Map<String, Object?> backMeta;
 
   List<CardItem> items(CardSide side) => side == CardSide.front ? front : back;
 
@@ -288,6 +378,8 @@ class PhotoCard extends CardInfo {
     createdAt: createdAt,
     updatedAt: updatedAt,
     isDraft: isDraft,
+    from: from,
+    seenAt: seenAt,
   );
 
   PhotoCard copyWith({
@@ -301,8 +393,12 @@ class PhotoCard extends CardInfo {
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     isDraft: isDraft ?? this.isDraft,
+    from: from,
+    seenAt: seenAt,
     front: front ?? this.front,
     back: back ?? this.back,
+    frontMeta: frontMeta,
+    backMeta: backMeta,
   );
 
   Map<String, Object?> toRow() => {
@@ -311,36 +407,63 @@ class PhotoCard extends CardInfo {
     'created_at': createdAt.millisecondsSinceEpoch,
     'updated_at': updatedAt.millisecondsSinceEpoch,
     'is_draft': isDraft ? 1 : 0,
-    'front': _encode(front),
-    'back': _encode(back),
+    'peer': from,
+    'seen_at': seenAt?.millisecondsSinceEpoch,
+    'front': encodeSide(front, frontMeta),
+    'back': encodeSide(back, backMeta),
   };
 
-  static PhotoCard fromRow(Map<String, Object?> r) => PhotoCard(
-    id: r['id'] as String,
-    photo: r['photo'] as String,
-    createdAt: _time(r['created_at']),
-    updatedAt: _time(r['updated_at']),
-    isDraft: r['is_draft'] == 1,
-    front: _decode(r['front'] as String),
-    back: _decode(r['back'] as String),
-  );
+  static PhotoCard fromRow(Map<String, Object?> r) {
+    final (front, frontMeta) = decodeSide(r['front'] as String);
+    final (back, backMeta) = decodeSide(r['back'] as String);
+    return PhotoCard(
+      id: r['id'] as String,
+      photo: r['photo'] as String,
+      createdAt: _time(r['created_at']),
+      updatedAt: _time(r['updated_at']),
+      isDraft: r['is_draft'] == 1,
+      from: r['peer'] as String?,
+      seenAt: CardInfo._seen(r),
+      front: front,
+      back: back,
+      frontMeta: frontMeta,
+      backMeta: backMeta,
+    );
+  }
 
   /// 카드 기록의 형식 버전. 버전이 다른 앱끼리 주고받을 때 쓴다.
   static const formatVersion = 1;
 
-  static String _encode(List<CardItem> items) => jsonEncode({
-    'v': formatVersion,
-    'items': [for (final i in items) i.toJson()],
-  });
+  static String encodeSide(List<CardItem> items, Map<String, Object?> meta) =>
+      jsonEncode({
+        ...meta,
+        'v': switch (meta['v']) {
+          final int v when v > formatVersion => v,
+          _ => formatVersion,
+        },
+        'items': [for (final i in items) i.toJson()],
+      });
 
   /// 전체가 깨졌으면 [FormatException]을 던진다.
-  static List<CardItem> _decode(String json) => switch (jsonDecode(json)) {
-    {'items': final List<Object?> items} => [
-      for (final i in items) CardItem.fromJson(i),
-    ],
+  static (List<CardItem>, Map<String, Object?>) decodeSide(String json) =>
+      readSide(jsonDecode(json));
+
+  /// [decodeSide]와 같다. 이미 풀어 둔 JSON을 읽는다.
+  static (List<CardItem>, Map<String, Object?>) readSide(
+    Object? json,
+  ) => switch (json) {
+    {'items': final List<Object?> items} && final Map<String, Object?> side => (
+      [for (final i in items) CardItem.fromJson(i)],
+      CardItem._extraOf(side, const {'items'}),
+    ),
     _ => throw const FormatException('Card side has no items'),
   };
 }
+
+enum DeliveryState { waiting, sent, failed }
+
+/// 카드를 누구에게 보냈고 어떻게 됐는지.
+typedef Delivery = ({String uid, DeliveryState state});
 
 /// 오려 둔 사진. 스티커 칸에 모여서 다음에도 쓴다.
 class Cutout {

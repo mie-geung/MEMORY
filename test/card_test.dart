@@ -102,9 +102,74 @@ void main() {
     expect(PhotoCard.fromRow(card.toRow()).front, hasLength(3));
   });
 
+  test('모르는 종류나 깨진 것 속의 무한대와 아주 큰 숫자도 다시 저장된다', () {
+    final row = _card.toRow()
+      ..['front'] =
+          '{"v":1,"big":1e999,"items":['
+          '{"type":"hologram","deep":[{"x":1e999,"y":1e308}]},'
+          '{"type":"text","id":"no","x":1e999},'
+          '{"type":"text","id":1,"x":1e308,"y":0,"scale":1,"rotation":0,'
+          '"text":"a","color":0},'
+          '{"type":"text","id":9223372036854775807,"x":0,"y":0,"scale":1,'
+          '"rotation":0,"text":"a","color":0},'
+          '{"type":"stroke","id":2,"color":0,"width":1e308,"points":[]},'
+          '{"type":"stroke","id":3,"color":0,"width":4,"points":[],'
+          '"glow":1e999},1e999]}';
+    final card = PhotoCard.fromRow(row);
+    expect(card.front.whereType<UnknownItem>(), hasLength(6));
+    expect(card.front.whereType<StrokeItem>(), hasLength(1));
+    final again = jsonDecode(card.toRow()['front']! as String) as Map;
+    expect((again['items'] as List).first, {
+      'type': 'hologram',
+      'deep': [
+        {'x': null, 'y': 1e308},
+      ],
+    });
+  });
+
+  test('더 새 버전이 만든 카드를 고쳐서 저장해도 버전과 모르는 내용이 남는다', () {
+    Map<String, Object?> side(CardItem item) => {
+      'v': 9,
+      'paper': 'grid',
+      'items': [
+        {...item.toJson()! as Map<String, Object?>, 'glow': 3},
+      ],
+    };
+    final row = _card.toRow()
+      ..['front'] = jsonEncode(side(_text))
+      ..['back'] = jsonEncode(side(_sticker));
+    final c = EditorController(PhotoCard.fromRow(row));
+    c.replace(
+      (c.items.single as TextItem)
+          .edit(text: '바꿈')
+          .place(center: const Offset(9, 9)),
+    );
+    c
+      ..flip()
+      ..transform((c.items.single as StickerItem).place(scale: 2))
+      ..add(_stroke)
+      ..finish();
+    final saved = c.card.toRow();
+    for (final name in ['front', 'back']) {
+      final json = jsonDecode(saved[name]! as String) as Map;
+      expect(json, containsPair('v', 9));
+      expect(json, containsPair('paper', 'grid'));
+      expect((json['items'] as List).first, containsPair('glow', 3));
+    }
+    expect(PhotoCard.fromRow(saved).toRow(), saved);
+  });
+
   test('폴더 밖을 가리키는 파일 이름은 받지 않는다', () {
     final store = FileStore(Directory.systemTemp);
-    for (final name in ['../a.png', 'x/../../a.png', '/etc/a', 'x/a.png']) {
+    for (final name in [
+      '../a.png',
+      'x/../../a.png',
+      '/etc/a',
+      'x/a.png',
+      '..',
+      '.',
+      '',
+    ]) {
       expect(() => store.file(name), throwsFormatException, reason: name);
     }
   });

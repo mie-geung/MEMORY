@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/photo_card.dart';
 
 /// 표를 바꾸면 1 올리고 [_upgrades]에 한 묶음을 더한다. 이미 나간 묶음은 고치지 않는다.
-const schemaVersion = 2;
+const schemaVersion = 3;
 
 /// 휴대폰 안 SQLite(`memory.db`)를 연다.
 ///
@@ -100,6 +100,44 @@ const _upgrades = [
       secret BLOB NOT NULL,
       owner  TEXT NOT NULL,
       sealed BLOB NOT NULL
+    )
+    ''',
+  ],
+  // 3: 보내기와 받기
+  [
+    // 보내 준 친구. 내가 만든 카드는 비어 있다.
+    'ALTER TABLE cards ADD COLUMN peer TEXT',
+    'ALTER TABLE cards ADD COLUMN seen_at INTEGER',
+    // 다 보내지 못한 사진. next_at이 비면 다시 누를 때까지 기다린다.
+    '''
+    CREATE TABLE outbox (
+      mid      TEXT    PRIMARY KEY NOT NULL,
+      card_id  TEXT    NOT NULL,
+      key      BLOB    NOT NULL,
+      blob     TEXT,
+      uploaded INTEGER NOT NULL DEFAULT 0 CHECK (uploaded IN (0, 1)),
+      tries    INTEGER NOT NULL DEFAULT 0,
+      added_at INTEGER NOT NULL,
+      next_at  INTEGER
+    )
+    ''',
+    '''
+    CREATE TABLE deliveries (
+      card_id TEXT    NOT NULL,
+      uid     TEXT    NOT NULL,
+      mid     TEXT    NOT NULL,
+      state   TEXT    NOT NULL CHECK (state IN ('waiting', 'sent', 'failed')),
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (card_id, uid)
+    )
+    ''',
+    // 이미 받은 것. 서버가 같은 것을 또 줘도 한 장만 남긴다.
+    '''
+    CREATE TABLE received (
+      sender TEXT    NOT NULL,
+      mid    TEXT    NOT NULL,
+      at     INTEGER NOT NULL,
+      PRIMARY KEY (sender, mid)
     )
     ''',
   ],

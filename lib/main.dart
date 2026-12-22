@@ -12,8 +12,10 @@ import 'src/data/database.dart';
 import 'src/data/file_store.dart';
 import 'src/data/friend_repository.dart';
 import 'src/data/key_store.dart';
+import 'src/data/mail_repository.dart';
 import 'src/state/friends.dart';
 import 'src/state/library.dart';
+import 'src/state/mail.dart';
 import 'src/widgets/photo_source.dart';
 
 Future<void> main() async {
@@ -39,6 +41,7 @@ Future<void> _start() async {
       MemoryApp(
         library: library,
         friends: friends,
+        mail: Mail(library, friends, MailRepository(db)),
         links: AppLinks().uriLinkStream,
       ),
     );

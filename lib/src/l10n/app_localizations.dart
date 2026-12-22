@@ -98,12 +98,6 @@ abstract class AppLocalizations {
     Locale('ko'),
   ];
 
-  /// No description provided for @homeTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Photos'**
-  String get homeTitle;
-
   /// No description provided for @recent.
   ///
   /// In en, this message translates to:
@@ -763,6 +757,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Be my friend on MEMORY\n{link}'**
   String shareText(String link);
+
+  /// No description provided for @received.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get received;
+
+  /// No description provided for @mine.
+  ///
+  /// In en, this message translates to:
+  /// **'Mine'**
+  String get mine;
+
+  /// No description provided for @receivedEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos from friends yet'**
+  String get receivedEmptyTitle;
+
+  /// No description provided for @receivedEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos your friends send show up here.'**
+  String get receivedEmptyBody;
+
+  /// No description provided for @receiveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t save the photo. Free up some space and try again.'**
+  String get receiveFailed;
+
+  /// No description provided for @newPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'New photo'**
+  String get newPhoto;
+
+  /// No description provided for @justNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Just now'**
+  String get justNow;
+
+  /// No description provided for @someone.
+  ///
+  /// In en, this message translates to:
+  /// **'A friend'**
+  String get someone;
+
+  /// No description provided for @sending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get sending;
+
+  /// No description provided for @sendWhenOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends when online'**
+  String get sendWhenOnline;
+
+  /// No description provided for @notDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get notDelivered;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @sendAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get sendAgain;
+
+  /// No description provided for @sendLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Send later'**
+  String get sendLater;
+
+  /// No description provided for @sendTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Who’s it for?'**
+  String get sendTo;
+
+  /// No description provided for @sendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide the photo up to send'**
+  String get sendHint;
+
+  /// No description provided for @sendChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose who gets it'**
+  String get sendChoose;
+
+  /// No description provided for @sendNobodyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite a friend to send this photo.\nIt’s saved in Mine.'**
+  String get sendNobodyBody;
+
+  /// No description provided for @sentToAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Everyone already has this photo'**
+  String get sentToAll;
+
+  /// No description provided for @photoSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo sent'**
+  String get photoSent;
+
+  /// No description provided for @willSend.
+  ///
+  /// In en, this message translates to:
+  /// **'It’ll send when you’re online'**
+  String get willSend;
+
+  /// No description provided for @sendWhenRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends when there’s room'**
+  String get sendWhenRoom;
+
+  /// No description provided for @willSendRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'It’ll send when there’s room'**
+  String get willSendRoom;
+
+  /// No description provided for @storageFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many photos are waiting to be opened. We’ll send this once your friends get theirs.'**
+  String get storageFull;
+
+  /// No description provided for @serverFull.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is full right now. We’ll continue when there’s room.'**
+  String get serverFull;
+
+  /// No description provided for @tooLate.
+  ///
+  /// In en, this message translates to:
+  /// **'Already sent, so it can’t be undone'**
+  String get tooLate;
+
+  /// No description provided for @tooBig.
+  ///
+  /// In en, this message translates to:
+  /// **'There’s too much on this photo to send. Remove a little and try again.'**
+  String get tooBig;
+
+  /// No description provided for @openPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get openPhoto;
+
+  /// No description provided for @toOne.
+  ///
+  /// In en, this message translates to:
+  /// **'To {name}'**
+  String toOne(String name);
+
+  /// No description provided for @toMany.
+  ///
+  /// In en, this message translates to:
+  /// **'To {name} +{count}'**
+  String toMany(String name, int count);
+
+  /// No description provided for @sendPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{names}} other{{names} · {count} people}}'**
+  String sendPeople(String names, int count);
+
+  /// No description provided for @sendingTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to {names}'**
+  String sendingTo(String names);
+
+  /// No description provided for @notDeliveredTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t send to {names}'**
+  String notDeliveredTo(String names);
+
+  /// No description provided for @tooManyChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'You can send to up to {count} people at once'**
+  String tooManyChosen(int count);
+
+  /// No description provided for @arrivedFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From {names}'**
+  String arrivedFrom(String names);
+
+  /// No description provided for @arrived.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{A photo for you} other{{count} photos for you}}'**
+  String arrived(int count);
 }
 
 class _AppLocalizationsDelegate

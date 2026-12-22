@@ -51,7 +51,7 @@ void main() {
       );
     });
     await tester.pumpWidget(
-      MemoryApp(library: library, friends: library.friends),
+      MemoryApp(library: library, friends: library.friends, mail: library.mail),
     );
     await tester.pump();
   }
@@ -73,7 +73,7 @@ void main() {
     tester.platformDispatcher.localesTestValue = [const Locale('en')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(
-      MemoryApp(library: library, friends: library.friends),
+      MemoryApp(library: library, friends: library.friends, mail: library.mail),
     );
     expect(find.text('Pick a photo'), findsOneWidget);
     expect(find.text('Friends'), findsOneWidget);
@@ -82,7 +82,7 @@ void main() {
 
   testWidgets('그리고, 뒤집어서 쓰고, 완료하면 저장된다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
 
     final canvas = find.byType(EditorCanvas);
@@ -115,7 +115,7 @@ void main() {
 
   testWidgets('길게 누르면 색 고리가 나오고, 밀어서 고른 색으로 그려진다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
 
     final hold = await tester.startGesture(const Offset(200, 420));
@@ -135,7 +135,7 @@ void main() {
 
   testWidgets('선을 긋다 멈칫해도 고리가 열리지 않고 한 선으로 이어진다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     final pen = await tester.startGesture(const Offset(80, 300));
     await pen.moveTo(const Offset(120, 300));
@@ -192,7 +192,7 @@ void main() {
     Offset at,
     List<Offset> path,
   ) async {
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     final hold = await tester.startGesture(at);
     await tester.pump(const Duration(milliseconds: 600));
@@ -273,7 +273,7 @@ void main() {
 
   testWidgets('글자를 쓰는 도중 꺼져도 쓰던 글자가 남고, 다시 열면 이어 쓴다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await write(tester, const Offset(196, 400), '고마');
     await settle(tester);
@@ -291,10 +291,10 @@ void main() {
     // 여기서 꺼졌다 켜진 것처럼 앱을 새로 띄운다.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
-      MemoryApp(library: library, friends: library.friends),
+      MemoryApp(library: library, friends: library.friends, mail: library.mail),
     );
     await tester.pump();
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('글자'));
     await tester.pump();
@@ -310,7 +310,7 @@ void main() {
 
   testWidgets('쓰다가 모두 지우면 글자가 남지 않고, 되돌리기는 한 번에 된다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await write(tester, const Offset(196, 400), '고마');
     await settle(tester);
@@ -331,7 +331,7 @@ void main() {
 
   testWidgets('두 손가락으로 옮기다 휴지통 자리에서 놓아도 지워지지 않는다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await write(tester, const Offset(196, 400), '고마워');
     await finishWriting(tester);
@@ -352,7 +352,7 @@ void main() {
 
   testWidgets('모서리 점으로 키우다 휴지통 자리에서 놓아도 지워지지 않는다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await write(tester, const Offset(196, 400), '고마워');
     await finishWriting(tester);
@@ -370,7 +370,7 @@ void main() {
 
   testWidgets('펜으로 그리다 집은 글자는 고리에서 색을 골라도 그대로다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     await write(tester, const Offset(196, 300), '고마워');
     await finishWriting(tester);
@@ -388,7 +388,7 @@ void main() {
 
   testWidgets("저장이 느릴 때 '완료'를 두 번 눌러도 홈에서 멈춘다", (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     library.delay = const Duration(milliseconds: 400);
     await tester.tap(find.text('완료'));
@@ -399,12 +399,14 @@ void main() {
       await settle(tester);
     }
     expect(find.byType(EditorCanvas), findsNothing);
-    expect(find.text('사진'), findsOneWidget);
+    await tester.tap(find.text('나중에 보내기'));
+    await settle(tester);
+    expect(find.text('내 사진'), findsOneWidget);
   });
 
   testWidgets('저장할 수 없으면 물어보고 나갈 수 있다', (tester) async {
     await start(tester);
-    await tester.tap(find.text('쓰는 중'));
+    await tester.tap(find.text('꾸미는 중'));
     await settle(tester);
     library.full = true;
     await tester.timedDragFrom(
@@ -424,7 +426,7 @@ void main() {
     await tester.tap(find.text('나가기'));
     await settle(tester);
     expect(find.byType(EditorCanvas), findsNothing);
-    expect(find.text('사진'), findsOneWidget);
+    expect(find.text('내 사진'), findsOneWidget);
   });
 
   testWidgets('카드를 읽지 못하면 안내와 다시 하기가 나온다', (tester) async {
@@ -489,7 +491,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
-      MemoryApp(library: library, friends: library.friends),
+      MemoryApp(library: library, friends: library.friends, mail: library.mail),
     );
     for (final text in find.byType(Text).evaluate()) {
       final box = tester.getRect(find.byWidget(text.widget));
