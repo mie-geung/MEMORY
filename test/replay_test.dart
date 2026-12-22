@@ -206,6 +206,55 @@ void main() {
     expect(await opaqueArea(nothing, view), isNull);
   });
 
+  test('사진 가장자리에 닿은 물건도 그림자가 사방으로 부드럽게 사라진다', () async {
+    const view = Size(300, 400);
+    final object = await solidImage(600, 800, const Color(0xFFFF0000));
+    final cut = await renderObject(object, view, Offset.zero & view);
+    final codec = await ui.instantiateImageCodec(cut.png);
+    final image = (await codec.getNextFrame()).image;
+    final data = (await image.toByteData())!;
+    int alpha(double x, double y) =>
+        data.getUint8((y.round() * image.width + x.round()) * 4 + 3);
+    final w = image.width - 1.0, h = image.height - 1.0;
+    // 물건에서 6만큼 떨어진 곳은 그림자가 있고, 15만큼 떨어진 곳은 거의 없다.
+    for (final (name, near, far) in [
+      ('왼쪽', alpha(30, h / 2), alpha(3, h / 2)),
+      ('오른쪽', alpha(w - 30, h / 2), alpha(w - 3, h / 2)),
+      ('아래', alpha(w / 2, h - 30), alpha(w / 2, h - 3)),
+    ]) {
+      expect(near, greaterThan(1), reason: name);
+      expect(far, lessThanOrEqualTo(1), reason: name);
+      expect(near, lessThan(30), reason: name);
+    }
+    expect(alpha(w / 2, 3), 0);
+  });
+
+  test('한 획이 20,000점이어도 한 장면을 빨리 준비한다', () async {
+    final assets = CardAssets();
+    final card = _card([_scribble(1, 20000)]);
+    final plan = ReplayPlan(card.back);
+    expect(plan.duration, const Duration(seconds: 5));
+    final times = <int>[];
+    for (var i = 0; i <= 300; i++) {
+      final watch = Stopwatch()..start();
+      final recorder = ui.PictureRecorder();
+      ReplayPainter(
+        card,
+        CardSide.back,
+        assets,
+        plan,
+        AlwaysStoppedAnimation(i / 300),
+      ).paint(Canvas(recorder), canvasSize);
+      recorder.endRecording().dispose();
+      times.add(watch.elapsedMicroseconds);
+    }
+    final sorted = [...times]..sort();
+    debugPrint(
+      '준비 시간(us): 가운데 ${sorted[150]}, 95% ${sorted[285]}, 최대 ${sorted.last}',
+    );
+    expect(sorted[150], lessThan(8000), reason: '한 장면은 16ms 안에 끝나야 한다');
+  });
+
   group('화면', () {
     late Directory dir;
     late TestLibrary library;
@@ -379,6 +428,45 @@ void main() {
       });
     }
 
+    for (final (name, size, padding, scale) in const [
+      (
+        '보통 iPhone',
+        Size(393, 852),
+        FakeViewPadding(top: 177, bottom: 102),
+        1.0,
+      ),
+      ('작은 iPhone', Size(375, 667), FakeViewPadding(top: 60), 1.0),
+      ('아주 작은 화면', Size(320, 568), FakeViewPadding(top: 60), 1.0),
+      ('큰 글씨', Size(393, 852), FakeViewPadding(top: 177, bottom: 102), 1.3),
+    ]) {
+      testWidgets("첫 화면에서 '최근' 줄과 날짜가 + 단추에 가리지 않는다($name)", (tester) async {
+        phone(tester);
+        tester.view
+          ..physicalSize = size * 3
+          ..padding = padding
+          ..viewPadding = padding;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.runAsync(() async {
+          for (final id in ['a', 'b', 'c']) {
+            await library.save(_card(const [], id: id));
+          }
+        });
+        await tester.pumpWidget(MemoryApp(library: library));
+        await settle(tester);
+        final strip = tester.getRect(find.byType(FilmStrip));
+        final button = tester.getRect(find.byIcon(Icons.add));
+        expect(strip.bottom, lessThanOrEqualTo(button.top));
+        expect(strip.bottom, greaterThan(button.top - 40), reason: '빈자리도 없다');
+        expect(tester.takeException(), isNull);
+        await tester.runAsync(() async {
+          for (final card in [...library.cards]) {
+            await library.delete(card);
+          }
+        });
+      });
+    }
+
     testWidgets('최근 줄은 손을 떼면 한 장이 가운데에 멈춘다', (tester) async {
       phone(tester);
       await tester.pumpWidget(
@@ -394,7 +482,7 @@ void main() {
         ),
       );
       expect(find.text('0번'), findsOneWidget);
-      await tester.drag(find.byType(PageView), const Offset(-170, 0));
+      await tester.drag(find.byType(PageView), const Offset(-120, 0));
       await tester.pumpAndSettle();
       expect(find.text('1번'), findsOneWidget);
       expect(

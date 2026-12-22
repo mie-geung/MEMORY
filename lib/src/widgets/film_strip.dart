@@ -18,7 +18,7 @@ class FilmStrip extends StatefulWidget {
   /// 가운데 사진 아래에 적는 글(날짜).
   final String Function(int index) labelOf;
 
-  static const itemSize = Size(150, 186);
+  static const itemSize = Size(112, 112);
 
   @override
   State<FilmStrip> createState() => _FilmStripState();
@@ -60,6 +60,7 @@ class _FilmStripState extends State<FilmStrip> {
     builder: (context, box) {
       final pages = _controllerFor(box.maxWidth);
       return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
             height: FilmStrip.itemSize.height,

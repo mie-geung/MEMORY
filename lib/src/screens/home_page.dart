@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show showCupertinoModalPopup;
 import 'package:flutter/cupertino.dart' as cupertino;
 import 'package:flutter/material.dart';
@@ -13,6 +15,9 @@ import '../widgets/film_strip.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
 import 'viewer_page.dart';
+
+const _buttonSize = 56.0;
+const _smallestPhoto = 150.0;
 
 /// 메인. 가장 최근 사진 하나를 크게, 나머지는 아래에 작게.
 class HomePage extends StatelessWidget {
@@ -110,8 +115,8 @@ class HomePage extends StatelessWidget {
               child: GestureDetector(
                 onTap: () => _create(context),
                 child: Container(
-                  width: 56,
-                  height: 56,
+                  width: _buttonSize,
+                  height: _buttonSize,
                   decoration: const BoxDecoration(
                     color: MemoryColors.ink,
                     shape: BoxShape.circle,
@@ -154,78 +159,96 @@ class HomePage extends StatelessWidget {
       ),
     );
 
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-          sliver: SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  DateFormat.MMMMEEEEd(locale).format(DateTime.now()),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: MemoryColors.secondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l.homeTitle,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.6,
-                  ),
-                ),
-              ],
-            ),
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            DateFormat.MMMMEEEEd(locale).format(DateTime.now()),
+            style: const TextStyle(fontSize: 13, color: MemoryColors.secondary),
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          sliver: SliverToBoxAdapter(
-            child: AspectRatio(
-              aspectRatio: 353 / 410,
-              child: tile(all.first, 28),
-            ),
-          ),
-        ),
-        if (rest.isNotEmpty) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    l.recent,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    '${rest.length}',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: MemoryColors.secondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: FilmStrip(
-              count: rest.length,
-              itemBuilder: (context, i) => tile(rest[i], 20),
-              labelOf: (i) => DateFormat.MMMd(locale).format(rest[i].createdAt),
+          const SizedBox(height: 2),
+          Text(
+            l.homeTitle,
+            style: const TextStyle(
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
             ),
           ),
         ],
-        const SliverToBoxAdapter(child: SizedBox(height: 120)),
-      ],
+      ),
+    );
+    final recent = [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              l.recent,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              '${rest.length}',
+              style: const TextStyle(
+                fontSize: 15,
+                color: MemoryColors.secondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+      FilmStrip(
+        count: rest.length,
+        itemBuilder: (context, i) => tile(rest[i], 20),
+        labelOf: (i) => DateFormat.MMMd(locale).format(rest[i].createdAt),
+      ),
+    ];
+
+    // + 단추와 그 위 틈까지의 자리.
+    final below =
+        _buttonSize +
+        kFloatingActionButtonMargin +
+        MediaQuery.viewPaddingOf(context).bottom +
+        12;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final photoHeight = (box.maxWidth - 40) * 410 / 353;
+        final photo = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: SizedBox(
+            width: double.infinity,
+            height: photoHeight,
+            child: tile(all.first, 28),
+          ),
+        );
+        if (rest.isEmpty) {
+          return ListView(
+            padding: EdgeInsets.only(bottom: below),
+            children: [header, photo],
+          );
+        }
+        // 첫 화면에서 '최근' 줄이 + 단추에 가리지 않게 큰 사진이 남는 자리에 맞춘다.
+        // 글씨가 아주 커서 자리가 모자라면 화면이 아래로 넘어간다.
+        final texts = MediaQuery.textScalerOf(context).scale(80) * 1.5;
+        final needed = texts + FilmStrip.itemSize.height + 76 + _smallestPhoto;
+        return SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: below),
+          child: SizedBox(
+            height: math.max(box.maxHeight - below, needed),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                Flexible(child: photo),
+                ...recent,
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
