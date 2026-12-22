@@ -37,10 +37,13 @@ const _maxCodesInLetter = 16;
 
 /// 나. 서버는 이 이름과 사진을 모른다.
 class Me {
-  const Me({required this.name, this.photo});
+  const Me({required this.name, this.photo, this.version = 0});
 
   final String name;
   final Uint8List? photo;
+
+  /// 마지막으로 바꾼 때(밀리초). 친구들은 이것이 더 큰 것만 받아들인다.
+  final int version;
 }
 
 enum FriendState { friend, ended, blocked }

@@ -625,7 +625,9 @@ void main() {
       expect(broke.cards, isEmpty);
       await undo();
       expect(broke.cards.single.id, 'a');
-      expect((await repository.delete('a'))['cards'], [broken]);
+      expect((await repository.delete('a'))['cards'], [
+        {...broken, 'receipt': null},
+      ]);
     });
 
     test('기록 파일이 없어져도 남은 사진은 정리하지 않고 카드로 돌아온다', () async {

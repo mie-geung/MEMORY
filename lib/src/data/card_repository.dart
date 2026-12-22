@@ -27,6 +27,7 @@ class CardRepository {
         'peer',
         'seen_at',
         'mid',
+        'sensitive',
       ],
       orderBy: 'created_at DESC, id DESC',
     ))
@@ -82,12 +83,31 @@ class CardRepository {
     }
   });
 
-  Future<void> setSeen(String id, DateTime at) => _db.update(
-    'cards',
-    {'seen_at': at.millisecondsSinceEpoch},
-    where: 'id = ? AND seen_at IS NULL',
-    whereArgs: [id],
-  );
+  /// 처음 열어 봤다. [tell]이면 보낸 친구에게 '열어 봤어요'를 보낼 것으로 적는다.
+  Future<void> setSeen(String id, DateTime at, {required bool tell}) =>
+      _db.transaction((txn) async {
+        await txn.update(
+          'cards',
+          {'seen_at': at.millisecondsSinceEpoch, 'receipt': tell ? 0 : null},
+          where: 'id = ? AND seen_at IS NULL',
+          whereArgs: [id],
+        );
+        await txn.rawUpdate(
+          'UPDATE friends SET opened = 1 '
+          'WHERE uid = (SELECT peer FROM cards WHERE id = ?)',
+          [id],
+        );
+      });
+
+  /// 사진을 연 적이 있는 친구들.
+  Future<Set<String>> opened() async => {
+    for (final r in await _db.query(
+      'friends',
+      columns: ['uid'],
+      where: 'opened = 1',
+    ))
+      r['uid']! as String,
+  };
 
   /// 카드마다 누구에게 보냈는지. 먼저 보낸 사람부터.
   Future<Map<String, List<Delivery>>> deliveries() async {
@@ -96,6 +116,10 @@ class CardRepository {
       (all[r['card_id']! as String] ??= []).add((
         uid: r['uid']! as String,
         state: DeliveryState.values.byName(r['state']! as String),
+        seenAt: switch (r['seen_at']) {
+          final int at => DateTime.fromMillisecondsSinceEpoch(at),
+          _ => null,
+        },
       ));
     }
     return all;
@@ -123,6 +147,7 @@ class CardRepository {
     'at',
     'seen_at',
     'state',
+    'sensitive',
   ];
 
   /// 그림까지 읽는다. 깨진 것은 빼고 준다.
@@ -186,6 +211,18 @@ class CardRepository {
         addedAt: DateTime.fromMillisecondsSinceEpoch(r['added_at'] as int),
       ),
   ];
+
+  /// 모아 둔 것에서만 뺀다. 이미 붙인 카드가 쓰므로 파일은 여기서 지우지 않는다.
+  Future<void> deleteCutout(String file) =>
+      _db.delete('cutouts', where: 'file = ?', whereArgs: [file]);
+
+  /// 카드나 반응에 붙어 있거나 모아 둔 오린 사진인지.
+  Future<bool> usesCutout(String file) async => (await _db.rawQuery(
+    'SELECT 1 FROM cutouts WHERE file = ?1 UNION ALL '
+    'SELECT 1 FROM cards WHERE instr(front, ?1) OR instr(back, ?1) UNION ALL '
+    'SELECT 1 FROM reactions WHERE instr(front, ?1) OR instr(back, ?1) LIMIT 1',
+    [file],
+  )).isNotEmpty;
 
   Future<void> addCutout(Cutout c) => _db.insert('cutouts', {
     'file': c.file,

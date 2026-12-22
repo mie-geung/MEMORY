@@ -1165,6 +1165,516 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This photo is from someone you blocked'**
   String get linkBlocked;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @changeMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Change name and photo'**
+  String get changeMe;
+
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @on.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get on;
+
+  /// No description provided for @off.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get off;
+
+  /// No description provided for @tellSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Let friends know I opened'**
+  String get tellSeen;
+
+  /// No description provided for @tellSeenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When this is on, the friend who sent a photo is told the first time you open it. You see when friends open yours only if they turn this on.'**
+  String get tellSeenBody;
+
+  /// No description provided for @blockedPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked people'**
+  String get blockedPeople;
+
+  /// No description provided for @peopleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}'**
+  String peopleCount(int n);
+
+  /// No description provided for @cutouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved cutouts'**
+  String get cutouts;
+
+  /// No description provided for @photoCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}'**
+  String photoCount(int n);
+
+  /// No description provided for @makeBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a backup'**
+  String get makeBackup;
+
+  /// No description provided for @contact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get contact;
+
+  /// No description provided for @privacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get privacy;
+
+  /// No description provided for @terms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get terms;
+
+  /// No description provided for @openSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Open source'**
+  String get openSource;
+
+  /// No description provided for @version.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get version;
+
+  /// No description provided for @eraseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase everything'**
+  String get eraseAll;
+
+  /// No description provided for @eraseAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase everything?'**
+  String get eraseAsk;
+
+  /// No description provided for @eraseAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos, friends and name tag will be erased from this phone and our server. This can’t be undone.\nPhotos friends already received stay on their phones.'**
+  String get eraseAskBody;
+
+  /// No description provided for @eraseAskMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'All photos on this phone will be erased. This can’t be undone.\nEverything on your new phone stays.'**
+  String get eraseAskMoved;
+
+  /// No description provided for @erasing.
+  ///
+  /// In en, this message translates to:
+  /// **'Erasing'**
+  String get erasing;
+
+  /// No description provided for @eraseFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t erase. Please try again.'**
+  String get eraseFailed;
+
+  /// No description provided for @changePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Change photo'**
+  String get changePhoto;
+
+  /// No description provided for @removePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get removePhoto;
+
+  /// No description provided for @changeMeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your friends will see the new name and photo.'**
+  String get changeMeBody;
+
+  /// No description provided for @badName.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t use this name'**
+  String get badName;
+
+  /// No description provided for @blockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked people can’t send you photos, reactions or invites. They aren’t told.'**
+  String get blockedBody;
+
+  /// No description provided for @blockedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'You haven’t blocked anyone'**
+  String get blockedEmpty;
+
+  /// No description provided for @unblocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblocked {name}'**
+  String unblocked(String name);
+
+  /// No description provided for @cutoutsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to delete. Photos that already use one keep it.'**
+  String get cutoutsBody;
+
+  /// No description provided for @cutoutsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No saved cutouts'**
+  String get cutoutsEmpty;
+
+  /// No description provided for @cutout.
+  ///
+  /// In en, this message translates to:
+  /// **'Cutout {n}'**
+  String cutout(int n);
+
+  /// No description provided for @cutoutAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this cutout?'**
+  String get cutoutAsk;
+
+  /// No description provided for @backupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For moving to a new phone'**
+  String get backupTitle;
+
+  /// No description provided for @backupBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos, friends and name tag go into one file, locked with a password. If you forget it, no one can open the file.'**
+  String get backupBody;
+
+  /// No description provided for @newPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password (8 or more)'**
+  String get newPassword;
+
+  /// No description provided for @passwordAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Once more'**
+  String get passwordAgain;
+
+  /// No description provided for @passwordDiffers.
+  ///
+  /// In en, this message translates to:
+  /// **'The passwords don’t match'**
+  String get passwordDiffers;
+
+  /// No description provided for @makeBackupFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Make backup file'**
+  String get makeBackupFile;
+
+  /// No description provided for @backupMaking.
+  ///
+  /// In en, this message translates to:
+  /// **'Packing'**
+  String get backupMaking;
+
+  /// No description provided for @backupDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup file made. Please remember the password.'**
+  String get backupDone;
+
+  /// No description provided for @backupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t make the backup file. Check that your phone has space.'**
+  String get backupFailed;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore from a backup'**
+  String get restore;
+
+  /// No description provided for @restoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the password you chose for the backup'**
+  String get restoreTitle;
+
+  /// No description provided for @restoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your old phone will no longer send or receive.'**
+  String get restoreBody;
+
+  /// No description provided for @password.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get password;
+
+  /// No description provided for @restoreGo.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restoreGo;
+
+  /// No description provided for @restoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring'**
+  String get restoring;
+
+  /// No description provided for @restorePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong password'**
+  String get restorePassword;
+
+  /// No description provided for @restoreDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is damaged and can’t be restored'**
+  String get restoreDamaged;
+
+  /// No description provided for @restoreNotBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn’t a MEMORY backup file'**
+  String get restoreNotBackup;
+
+  /// No description provided for @restoreNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup is from a newer MEMORY. Please update the app.'**
+  String get restoreNewer;
+
+  /// No description provided for @restoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t restore. Check that your phone has space.'**
+  String get restoreFailed;
+
+  /// No description provided for @movedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'You moved to another phone'**
+  String get movedTitle;
+
+  /// No description provided for @movedPageBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You now send and receive on the new phone.\nYou can still look at the photos here.'**
+  String get movedPageBody;
+
+  /// No description provided for @seePhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'See photos'**
+  String get seePhotos;
+
+  /// No description provided for @eraseHere.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase everything on this phone'**
+  String get eraseHere;
+
+  /// No description provided for @more.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get more;
+
+  /// No description provided for @report.
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get report;
+
+  /// No description provided for @reportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s wrong?'**
+  String get reportTitle;
+
+  /// No description provided for @reportAbuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Bullying or threats'**
+  String get reportAbuse;
+
+  /// No description provided for @reportSexual.
+  ///
+  /// In en, this message translates to:
+  /// **'Sexual content'**
+  String get reportSexual;
+
+  /// No description provided for @reportDanger.
+  ///
+  /// In en, this message translates to:
+  /// **'Violent or dangerous'**
+  String get reportDanger;
+
+  /// No description provided for @reportSpam.
+  ///
+  /// In en, this message translates to:
+  /// **'Ads or a scam'**
+  String get reportSpam;
+
+  /// No description provided for @reportOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get reportOther;
+
+  /// No description provided for @reportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The front and back of this photo and the sender’s name tag are sent, locked so only our team can open them. The sender isn’t told who reported.'**
+  String get reportBody;
+
+  /// No description provided for @reportAgree.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this photo to the team'**
+  String get reportAgree;
+
+  /// No description provided for @reporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reporting'**
+  String get reporting;
+
+  /// No description provided for @reported.
+  ///
+  /// In en, this message translates to:
+  /// **'Reported'**
+  String get reported;
+
+  /// No description provided for @reportedAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo was deleted from this phone.\nBlock this person?'**
+  String get reportedAsk;
+
+  /// No description provided for @reportedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo was deleted from this phone.'**
+  String get reportedBody;
+
+  /// No description provided for @reportedGuestBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo wasn’t saved.'**
+  String get reportedGuestBody;
+
+  /// No description provided for @noBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Don’t block'**
+  String get noBlock;
+
+  /// No description provided for @noReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Reports can’t be sent right now'**
+  String get noReports;
+
+  /// No description provided for @tooManyReports.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t report more today. Please try again tomorrow.'**
+  String get tooManyReports;
+
+  /// No description provided for @arrivedFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Your first photo arrived'**
+  String get arrivedFirst;
+
+  /// No description provided for @firstTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The first photo from {name}'**
+  String firstTitle(String name);
+
+  /// No description provided for @firstGuestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo from a link'**
+  String get firstGuestTitle;
+
+  /// No description provided for @firstBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open it if you know who sent it.'**
+  String get firstBody;
+
+  /// No description provided for @sensitiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo may be sensitive'**
+  String get sensitiveTitle;
+
+  /// No description provided for @sensitiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone checked it.\nThe result never leaves your phone.'**
+  String get sensitiveBody;
+
+  /// No description provided for @openedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened by {names}'**
+  String openedBy(String names);
+
+  /// No description provided for @badWords.
+  ///
+  /// In en, this message translates to:
+  /// **'It has strong language, so it can’t be sent. Please change the text.'**
+  String get badWords;
+
+  /// No description provided for @reactionsHeavy.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo is full of reactions. Keep going with a new photo.'**
+  String get reactionsHeavy;
 }
 
 class _AppLocalizationsDelegate

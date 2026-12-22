@@ -18,6 +18,18 @@ class Push extends ChangeNotifier {
   bool get canAsk => _canAsk;
   bool _canAsk = false;
 
+  /// 이 휴대폰에 알림이 있는지.
+  bool get supported => _supported;
+  bool _supported = false;
+
+  /// 지금 알림을 받는지.
+  bool get on => _on;
+  bool _on = false;
+
+  /// 휴대폰이 권한을 이미 물어봤다. 바꾸려면 휴대폰 설정으로 가야 한다.
+  bool get asked => _asked;
+  bool _asked = false;
+
   Map<Object?, Object?>? _address;
   String? _sent;
 
@@ -47,27 +59,37 @@ class Push extends ChangeNotifier {
     } on MissingPluginException {
       return false;
     }
-    _setCanAsk(answer?['canAsk'] ?? false);
+    _set(
+      supported: true,
+      canAsk: answer?['canAsk'] ?? false,
+      on: answer?['on'] ?? false,
+      asked: answer?['asked'] ?? false,
+    );
     await _register();
     return answer?['opened'] ?? false;
   }
 
   /// 휴대폰이 권한을 묻는 창을 띄운다.
   Future<void> ask() async {
-    await _channel.invokeMethod<bool>('ask');
-    _setCanAsk(false);
+    final on = await _channel.invokeMethod<bool>('ask') ?? false;
+    _set(canAsk: false, on: on, asked: true);
   }
 
-  /// 다시 묻지 않는다. 나중에 휴대폰 설정에서 켤 수 있다.
+  /// 먼저 묻지 않는다. 앱의 설정에서 켤 수 있다. 휴대폰이 아직 묻지 않아서
+  /// 휴대폰 설정에는 켜는 곳이 없다.
   Future<void> later() async {
     await _channel.invokeMethod<void>('later');
-    _setCanAsk(false);
+    _set(canAsk: false);
   }
 
-  void _setCanAsk(bool value) {
-    if (_canAsk == value || _disposed) return;
-    _canAsk = value;
-    notifyListeners();
+  void _set({bool? supported, bool? canAsk, bool? on, bool? asked}) {
+    if (_disposed) return;
+    final before = (_supported, _canAsk, _on, _asked);
+    _supported = supported ?? _supported;
+    _canAsk = canAsk ?? _canAsk;
+    _on = on ?? _on;
+    _asked = asked ?? _asked;
+    if (before != (_supported, _canAsk, _on, _asked)) notifyListeners();
   }
 
   /// 알림 주소를 서버에 적는다. 안 되면 다음에 돌아올 때 다시 한다.
@@ -101,6 +123,9 @@ class Push extends ChangeNotifier {
 class PushScope extends InheritedNotifier<Push> {
   const PushScope({super.key, required Push push, required super.child})
     : super(notifier: push);
+
+  static Push read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PushScope>()!.notifier!;
 
   static Push of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PushScope>()!.notifier!;

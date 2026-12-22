@@ -180,6 +180,42 @@ class MailRepository {
         );
       });
 
+  /// 열어 봤다고 알려 줄 카드의 번호. 보낸 친구마다 묶는다.
+  Future<Map<String, List<String>>> receipts() async {
+    final all = <String, List<String>>{};
+    for (final r in await _db.rawQuery(
+      'SELECT c.peer, c.mid FROM cards c JOIN friends f ON f.uid = c.peer '
+      "WHERE c.receipt = 0 AND c.mid IS NOT NULL AND f.state = 'friend'",
+    )) {
+      (all[r['peer']! as String] ??= []).add(r['mid']! as String);
+    }
+    return all;
+  }
+
+  Future<void> setReceiptsSent(String uid, List<String> mids) => _db.update(
+    'cards',
+    {'receipt': 1},
+    where:
+        'receipt = 0 AND peer = ? AND mid IN '
+        '(${List.filled(mids.length, '?').join(',')})',
+    whereArgs: [uid, ...mids],
+  );
+
+  /// '열어 봤어요'를 껐다. 아직 보내지 않은 것은 보내지 않는다.
+  Future<void> dropReceipts() =>
+      _db.update('cards', {'receipt': null}, where: 'receipt = 0');
+
+  /// 친구 [uid]가 내가 보낸 [mids]를 열어 봤다.
+  Future<void> setOpenedBy(String uid, List<String> mids, DateTime at) =>
+      _db.update(
+        'deliveries',
+        {'seen_at': _ms(at)},
+        where:
+            'seen_at IS NULL AND uid = ? AND mid IN '
+            '(${List.filled(mids.length, '?').join(',')})',
+        whereArgs: [uid, ...mids],
+      );
+
   Future<void> addLink(CardLinkRow link) => _db.insert('links', {
     'id': link.id,
     'card_id': link.cardId,

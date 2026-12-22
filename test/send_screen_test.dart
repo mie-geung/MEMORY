@@ -560,7 +560,7 @@ void main() {
     });
     await show(tester);
     await settle(tester);
-    await shows(tester, find.text('사진이 도착했어요'));
+    await shows(tester, find.text('첫 사진이 도착했어요'));
     await tap(tester, '나중에');
     await tap(tester, '내 사진');
     await tester.tap(find.byType(CardThumb).first);
@@ -1079,6 +1079,9 @@ void main() {
       await show(tester, links: links.stream);
       links.add(link.on(me.friends.server));
       await settle(tester);
+      await shows(tester, find.text('링크로 받은 사진이에요'));
+      expect(find.text('친구 되기'), findsNothing);
+      await tap(tester, '열어 보기');
       await shows(tester, find.text('junho님이 보낸 사진'));
       await shows(tester, find.text('친구 되기'));
       expect(find.text('반응'), findsNothing);

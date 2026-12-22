@@ -35,6 +35,9 @@ class _LinkPageState extends State<LinkPage> {
   PostError? _error;
   bool _busy = false;
 
+  /// 모르는 사람이 보냈을 수 있어서 늘 가려 두고 묻는다.
+  bool _covered = true;
+
   @override
   void initState() {
     super.initState();
@@ -80,7 +83,7 @@ class _LinkPageState extends State<LinkPage> {
         fadeRoute<void>(AcceptPage(link: guest.invite!, owner: from)),
       );
       if (friends.find(from)?.state != FriendState.friend || !mounted) return;
-      final cardId = await _links.adopt(guest);
+      final cardId = await _links.adopt(guest, seen: true);
       if (mounted) _view(cardId);
     } on Exception catch (e) {
       debugPrint('link not kept: ${e.runtimeType}');
@@ -100,7 +103,14 @@ class _LinkPageState extends State<LinkPage> {
         (final error?, _) => SafeArea(child: _problem(l, error)),
         (_, final guest?) => CardView(
           card: guest.card,
+          cover: _covered
+              ? guest.card.sensitive
+                    ? Cover.sensitive
+                    : Cover.first
+              : null,
+          onUncover: () => setState(() => _covered = false),
           guest: (
+            name: guest.name,
             caption: l.linkFrom(guest.name),
             onAccept: guest.invite == null ? null : () => _accept(guest),
           ),

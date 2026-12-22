@@ -274,7 +274,7 @@ Future<void> main() async {
         await a.db.rawInsert(
           'INSERT INTO reactions '
           'SELECT ?, card_id, peer, mine, ref, at + ?, seen_at, state, '
-          'front, back, weight FROM reactions LIMIT 1',
+          'front, back, weight, sensitive FROM reactions LIMIT 1',
           ['x$i', i],
         );
       }
@@ -309,7 +309,10 @@ Future<void> main() async {
         'weight': CardPackage.mostWeight - 9000000,
       });
       final heavy = await draw();
-      await expectLater(b.mail.sendReaction(heavy), throwsA(isA<TooBig>()));
+      await expectLater(
+        b.mail.sendReaction(heavy),
+        throwsA(isA<ReactionsFull>()),
+      );
       expect(b.library.reactionsOf(got.id).last.isDraft, isTrue);
       await b.library.deleteReaction(heavy.id);
       await b.react(got, a, '글은 보낼 수 있다');
@@ -341,7 +344,10 @@ Future<void> main() async {
       // 작은 것이 쌓여 넘는 것.
       await b.mail.sendReaction(await b.draw(got, a, texts(10)));
       final more = await b.draw(got, a, texts(10));
-      await expectLater(b.mail.sendReaction(more), throwsA(isA<TooBig>()));
+      await expectLater(
+        b.mail.sendReaction(more),
+        throwsA(isA<ReactionsFull>()),
+      );
       await b.library.deleteReaction(more.id);
       await b.mail.flush();
       await a.mail.sync();
@@ -509,6 +515,13 @@ Future<void> main() async {
         // 처음으로 돌아오면 쓰지 않는 것은 치운다.
         await assets.load(card, files);
         expect(assets.pixels, lessThanOrEqualTo(assets.most));
+        if (ratio == 3) {
+          expect(
+            assets['photo_1.jpg']!.width,
+            1536,
+            reason: '줄여 읽었던 사진이 다시 또렷해진다',
+          );
+        }
         assets.dispose();
         expect(assets.pixels, 0);
       }

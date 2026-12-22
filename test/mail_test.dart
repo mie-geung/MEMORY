@@ -422,9 +422,7 @@ Future<void> main() async {
     final mid = encodeId(Uint8List(16));
     final envelope = Envelope(
       mid: mid,
-      blob: blob,
-      sha: sha,
-      key: key,
+      parcel: (blob: blob, sha: sha, key: key),
       at: DateTime.now(),
     );
     await office.send('POST', '/v1/messages', {

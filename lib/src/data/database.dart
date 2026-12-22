@@ -4,7 +4,10 @@ import 'package:sqflite/sqflite.dart';
 import '../models/photo_card.dart';
 
 /// 표를 바꾸면 1 올리고 [_upgrades]에 한 묶음을 더한다. 이미 나간 묶음은 고치지 않는다.
-const schemaVersion = 5;
+const schemaVersion = 6;
+
+Future<String> memoryDatabasePath() async =>
+    p.join(await getDatabasesPath(), 'memory.db');
 
 /// 휴대폰 안 SQLite(`memory.db`)를 연다.
 ///
@@ -15,6 +18,7 @@ Future<Database> openMemoryDatabase({
   required Future<List<PhotoCard>> Function() leftovers,
   DatabaseFactory? factory,
   String? path,
+  int version = schemaVersion,
 }) async {
   final f = factory ?? databaseFactory;
   Future<void> upgrade(Database db, int from, int to) async {
@@ -24,9 +28,9 @@ Future<Database> openMemoryDatabase({
   }
 
   return f.openDatabase(
-    path ?? p.join(await f.getDatabasesPath(), 'memory.db'),
+    path ?? await memoryDatabasePath(),
     options: OpenDatabaseOptions(
-      version: schemaVersion,
+      version: version,
       onCreate: (db, version) async {
         await upgrade(db, 0, version);
         for (final card in await leftovers()) {
@@ -183,6 +187,31 @@ const _upgrades = [
       card_id    TEXT    NOT NULL,
       invite     TEXT,
       expires_at INTEGER NOT NULL
+    )
+    ''',
+  ],
+  // 6: 설정과 안전
+  [
+    // '열어 봤어요'를 보낼 카드면 0, 보냈으면 1.
+    'ALTER TABLE cards ADD COLUMN receipt INTEGER',
+    // 휴대폰이 민감할 수 있다고 본 것. 열기 전에 흐리게 보여 준다.
+    'ALTER TABLE cards ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE reactions ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0',
+    // 친구가 열어 본 때.
+    'ALTER TABLE deliveries ADD COLUMN seen_at INTEGER',
+    // 이름이나 사진을 바꾼 때. 바꾼 적이 없으면 0이다.
+    'ALTER TABLE me ADD COLUMN version INTEGER NOT NULL DEFAULT 0',
+    // 이 친구에게 알려 준 내 version과, 이 친구가 알려 준 그의 version.
+    'ALTER TABLE friends ADD COLUMN told INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE friends ADD COLUMN profile_at INTEGER NOT NULL DEFAULT 0',
+    // 이 친구의 사진을 연 적이 있다. 없으면 첫 사진을 흐리게 보여 준다.
+    'ALTER TABLE friends ADD COLUMN opened INTEGER NOT NULL DEFAULT 0',
+    'UPDATE friends SET opened = 1 '
+        'WHERE uid IN (SELECT peer FROM cards WHERE seen_at IS NOT NULL)',
+    '''
+    CREATE TABLE settings (
+      name  TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL
     )
     ''',
   ],

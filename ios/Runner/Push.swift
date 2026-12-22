@@ -29,16 +29,21 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
 
   /// 앱을 켜거나 돌아올 때마다 부른다. 이미 본 알림은 치운다.
   /// 아직 물어보지 않았으면 canAsk, 알림을 눌러 켰으면 opened가 참이다.
+  /// on은 지금 알림을 받는지, asked는 휴대폰이 권한을 이미 물었는지다.
   private func start(_ result: @escaping FlutterResult) {
     center.removeAllDeliveredNotifications()
     center.getNotificationSettings { settings in
       DispatchQueue.main.async {
         let status = settings.authorizationStatus
-        if status == .authorized || status == .provisional {
+        let on = status == .authorized || status == .provisional
+        if on {
           UIApplication.shared.registerForRemoteNotifications()
         }
         let later = UserDefaults.standard.bool(forKey: self.laterKey)
-        result(["canAsk": status == .notDetermined && !later, "opened": self.opened])
+        result([
+          "canAsk": status == .notDetermined && !later, "opened": self.opened,
+          "on": on, "asked": status != .notDetermined,
+        ])
         self.opened = false
       }
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,11 +9,14 @@ import 'package:memory/src/crypto/identity.dart';
 import 'package:memory/src/data/card_repository.dart';
 import 'package:memory/src/data/file_store.dart';
 import 'package:memory/src/data/mail_repository.dart';
+import 'package:memory/src/data/vault.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/net/post_office.dart';
 import 'package:memory/src/state/friends.dart';
+import 'package:memory/src/state/keeper.dart';
 import 'package:memory/src/state/library.dart';
 import 'package:memory/src/state/mail.dart';
+import 'package:sodium/sodium.dart' show SodiumInit;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support.dart';
@@ -62,7 +66,10 @@ class Wire extends http.BaseClient {
       );
     }
     request.headers['Memory-Test-Ip'] = ip;
-    final response = await http.Response.fromStream(await _real.send(request));
+    // 화면을 시험할 때의 가짜 시계에 연결을 기다리는 타이머가 남지 않게 한다.
+    final response = await Zone.root.run(
+      () async => http.Response.fromStream(await _real.send(request)),
+    );
     if (loseAnswerOf case final end? when _loses(end, path)) {
       throw http.ClientException('lost');
     }
@@ -86,17 +93,37 @@ class Phone {
   final String name;
   final keys = MemoryKeyStore();
   final wire = Wire();
-  late final path = '${world.path}/${encodeId(utf8.encode(name))}.db';
+  final newKeys = MemoryKeyStore();
+  late final docs = Directory('${world.path}/${encodeId(utf8.encode(name))}')
+    ..createSync();
+  late final path = '${docs.path}/memory.db';
   DateTime Function()? clock;
-  late final files = FileStore(Directory('$path.files')..createSync());
+  late final files = FileStore(Directory('${docs.path}/images')..createSync());
   late Friends friends;
   late Library library;
   Mail? _mail;
   Mail get mail => _mail!;
   late Database db;
+  late Vault vault;
+  late Keeper keeper;
+
+  /// 휴대폰이 받은 그림을 민감할 수 있다고 본다.
+  bool sensitive = false;
+
+  /// 다시 켜진 뒤 화면을 새로 띄운다.
+  void Function()? onRestart;
 
   /// 앱을 켠다. 다시 부르면 껐다 켠 것과 같다.
   Future<void> open() async {
+    vault = Vault(
+      docs: docs,
+      database: path,
+      keys: keys,
+      newKeys: newKeys,
+      sodium: await SodiumInit.init(),
+      factory: databaseFactoryFfiNoIsolate,
+    );
+    await vault.settle();
     db = await testDatabase(path);
     friends = await testFriends(
       db: db,
@@ -107,13 +134,29 @@ class Phone {
     );
     library = Library(CardRepository(db), files);
     await library.load();
-    _mail = Mail(library, friends, MailRepository(db));
+    _mail = Mail(
+      library,
+      friends,
+      MailRepository(db),
+      isSensitive: (_) async => sensitive,
+    );
+    keeper = Keeper(
+      vault: vault,
+      db: db,
+      friends: friends,
+      mail: mail,
+      temporary: () async => world,
+      restart: () async {
+        await open();
+        onRestart?.call();
+      },
+    );
   }
 
   Future<void> close() async {
     _mail?.dispose();
     _mail = null;
-    await db.close();
+    if (db.isOpen) await db.close();
   }
 
   Future<void> reopen() async {

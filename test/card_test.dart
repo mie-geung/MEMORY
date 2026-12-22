@@ -261,7 +261,6 @@ void main() {
     expect(library.cards, hasLength(1));
     expect(dir.listSync().map((f) => f.uri.pathSegments.last).toSet(), {
       'photo_a.jpg',
-      'cutout_1.png',
     });
   });
 

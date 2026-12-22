@@ -3,7 +3,13 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart'
-    show CupertinoAlertDialog, CupertinoDialogAction, showCupertinoDialog;
+    show
+        CupertinoActionSheet,
+        CupertinoActionSheetAction,
+        CupertinoAlertDialog,
+        CupertinoDialogAction,
+        showCupertinoDialog,
+        showCupertinoModalPopup;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -26,9 +32,12 @@ import '../state/library.dart';
 import '../state/mail.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
+import '../widgets/confirm.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart' show errorText;
 import '../widgets/people.dart';
+import '../widgets/veil.dart';
+import 'report_page.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
 import 'send_page.dart';
@@ -109,6 +118,7 @@ class _ViewerPageState extends State<ViewerPage> {
             reactions: library.reactionsOf(cards[i].id),
             active: i == (_current ?? pages.initialPage),
             tools: _tools,
+            chosen: cards[i].id == widget.cardId,
           ),
         ),
       ),
@@ -126,7 +136,11 @@ class _CardPage extends StatefulWidget {
     required this.reactions,
     required this.active,
     required this.tools,
+    required this.chosen,
   });
+
+  /// 이 사진을 골라서 열었다. 위아래로 넘기다 나온 것이 아니다.
+  final bool chosen;
 
   final ValueNotifier<double> tools;
   final CardInfo info;
@@ -153,8 +167,23 @@ class _CardPageState extends State<_CardPage> {
     _markSeen();
   }
 
+  /// 열기 전에 가릴 까닭. 새 친구의 첫 사진은 골라서 눌렀으면 바로 보여 준다.
+  late Cover? _cover = switch (LibraryScope.read(context)) {
+    _ when widget.info.isNew && widget.info.sensitive => Cover.sensitive,
+    final library when library.isFirst(widget.info) && !widget.chosen =>
+      Cover.first,
+    _ => null,
+  };
+
   void _markSeen() {
-    if (widget.active) LibraryScope.read(context).markSeen(widget.info);
+    if (widget.active && _cover == null) {
+      LibraryScope.read(context).markSeen(widget.info);
+    }
+  }
+
+  void _uncover() {
+    setState(() => _cover = null);
+    _markSeen();
   }
 
   @override
@@ -199,6 +228,8 @@ class _CardPageState extends State<_CardPage> {
         states: {for (final r in widget.reactions) r.id: r.state},
         active: widget.active,
         tools: widget.tools,
+        cover: _cover,
+        onUncover: _uncover,
       );
     }
     final l = AppLocalizations.of(context);
@@ -218,7 +249,10 @@ class _CardPageState extends State<_CardPage> {
 }
 
 /// 링크로 연, 아직 모음에 넣지 않은 카드에 보일 말과 버튼.
-typedef Guest = ({String caption, VoidCallback? onAccept});
+typedef Guest = ({String name, String caption, VoidCallback? onAccept});
+
+/// 열기 전에 가리는 까닭.
+enum Cover { first, sensitive }
 
 /// 카드 한 장. 넘기고, 다시 그려지고, 반응을 차례로 본다.
 class CardView extends StatefulWidget {
@@ -232,7 +266,13 @@ class CardView extends StatefulWidget {
     this.active = true,
     this.guest,
     this.tools,
+    this.cover,
+    this.onUncover,
   });
+
+  /// 가려 둔 사진이면 그 까닭. 열면 [onUncover]를 부른다.
+  final Cover? cover;
+  final VoidCallback? onUncover;
 
   /// 버튼 줄의 높이를 알려 줄 곳.
   final ValueNotifier<double>? tools;
@@ -356,9 +396,44 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
   CardSide get _side =>
       _turn.value.round().isEven ? CardSide.front : CardSide.back;
 
+  /// 가렸다가 연 반응.
+  final _uncovered = <String>{};
+
+  /// 지금 가려야 하는 까닭. 아래에 깔린 반응이 가려야 할 것이어도 가린다.
+  Cover? get _cover {
+    if (widget.cover case final cover?) return cover;
+    final peer = _reaction?.peer;
+    final hidden = widget.reactions
+        .take(_index + 1)
+        .any(
+          (r) =>
+              r.info.peer == peer &&
+              r.info.sensitive &&
+              r.info.isNew &&
+              !_uncovered.contains(r.info.id),
+        );
+    return hidden ? Cover.sensitive : null;
+  }
+
+  void _uncover() {
+    if (widget.cover != null) {
+      widget.onUncover?.call();
+    } else {
+      setState(
+        () => _uncovered.addAll([
+          for (final r in widget.reactions.take(_index + 1)) r.info.id,
+        ]),
+      );
+    }
+    // 가림이 걷힌 다음 그림에서 그려지기 시작한다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _play();
+    });
+  }
+
   /// [side]를 처음 보여 주면 다시 그린다. [again]이면 본 면도 다시 그린다.
   void _play({bool again = false}) {
-    if (!_loaded || !widget.active || _turning) return;
+    if (!_loaded || !widget.active || _turning || _cover != null) return;
     if (_reaction case final reaction? when _marked.add(reaction.id)) {
       unawaited(LibraryScope.read(context).markReactionSeen(reaction));
     }
@@ -562,19 +637,129 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
                   painter: _painter(turn, moving),
                 ),
               ),
-              IgnorePointer(
-                ignoring: moving,
-                child: AnimatedOpacity(
-                  opacity: moving ? 0 : 1,
-                  duration: const Duration(milliseconds: 150),
-                  child: CardOverlay(child: _overlay(l, locale, onPhoto)),
+              if (_cover case final cover?)
+                _covered(l, cover)
+              else
+                IgnorePointer(
+                  ignoring: moving,
+                  child: AnimatedOpacity(
+                    opacity: moving ? 0 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: CardOverlay(child: _overlay(l, locale, onPhoto)),
+                  ),
                 ),
-              ),
             ],
           );
         },
       ),
     );
+  }
+
+  Widget _covered(AppLocalizations l, Cover cover) {
+    final guest = widget.guest;
+    final (title, body, label) = switch (cover) {
+      Cover.sensitive => (l.sensitiveTitle, l.sensitiveBody, l.seePhotos),
+      Cover.first => (
+        guest == null
+            ? l.firstTitle(nameOf(context, widget.card.from!))
+            : l.firstGuestTitle,
+        [if (guest != null) guest.caption, l.firstBody].join('\n'),
+        l.openPhoto,
+      ),
+    };
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Veil(title: title, body: body, label: label, onOpen: _uncover),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: BarButton(
+                label: l.close,
+                color: MemoryColors.card,
+                onTap: () => Navigator.pop(context),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 신고하거나 차단할 수 있는, 남이 보낸 것. 내가 만든 것이면 null.
+  ({String uid, String name, Reaction? reaction})? get _sender {
+    if (widget.guest case final guest?) {
+      return (uid: widget.card.from!, name: guest.name, reaction: null);
+    }
+    final reaction = _reaction;
+    final uid = reaction == null
+        ? widget.card.from
+        : reaction.mine
+        ? null
+        : reaction.peer;
+    if (uid == null) return null;
+    return (uid: uid, name: nameOf(context, uid), reaction: reaction);
+  }
+
+  Future<void> _more() async {
+    final sender = _sender;
+    if (sender == null) return;
+    _finishReplay();
+    final l = AppLocalizations.of(context);
+    final friends = FriendsScope.read(context);
+    final friend = friends.find(sender.uid);
+    CupertinoActionSheetAction action(String label, String value) =>
+        CupertinoActionSheetAction(
+          isDestructiveAction: true,
+          onPressed: () => Navigator.pop(context, value),
+          child: Text(label),
+        );
+    final chosen = await showCupertinoModalPopup<String>(
+      context: context,
+      builder: (context) => CupertinoActionSheet(
+        title: Text(sender.name),
+        actions: [
+          action(l.report, 'report'),
+          if (friend?.state == FriendState.friend) action(l.block, 'block'),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    if (chosen == 'report') {
+      await Navigator.push(
+        context,
+        fadeRoute<void>(
+          ReportPage(
+            card: _shown,
+            original: widget.card.info,
+            from: sender.uid,
+            name: sender.name,
+            reaction: sender.reaction,
+            guest: widget.guest != null,
+          ),
+        ),
+      );
+      return;
+    }
+    final yes = await confirm(
+      context,
+      title: l.blockAsk(sender.name),
+      body: l.blockAskBody,
+      label: l.block,
+    );
+    if (!yes || !mounted) return;
+    try {
+      await friends.block(friend!);
+      if (mounted) setState(() {});
+    } on PostError catch (e) {
+      if (mounted) showMessage(context, errorText(l, e));
+    }
   }
 
   CustomPainter _painter(double turn, bool moving) {
@@ -638,6 +823,16 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
     if (peer == null || ref == null) return null;
     final friend = FriendsScope.of(context).find(peer);
     return friend?.state == FriendState.friend ? (peer: peer, ref: ref) : null;
+  }
+
+  /// 내 사진을 열어 봤다고 알려 온 친구들의 이름. 없으면 null.
+  String? get _openers {
+    if (_reaction != null) return null;
+    final opened = [
+      for (final d in widget.deliveries)
+        if (d.seenAt != null) d.uid,
+    ];
+    return opened.isEmpty ? null : namesOf(context, opened);
   }
 
   bool _reacting = false;
@@ -736,7 +931,8 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
     final sent = sentOf(switch (reaction) {
       null => widget.deliveries,
       Reaction(:final id, :final peer) => [
-        if (widget.states[id] case final state?) (uid: peer, state: state),
+        if (widget.states[id] case final state?)
+          (uid: peer, state: state, seenAt: null),
       ],
     });
     final to = _target;
@@ -766,7 +962,9 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.only(right: 24),
+                        padding: EdgeInsets.only(
+                          right: _sender == null ? 24 : 8,
+                        ),
                         child: Text(
                           widget.position,
                           textAlign: TextAlign.end,
@@ -776,6 +974,23 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
                         ),
                       ),
                     ),
+                    if (_sender != null)
+                      Semantics(
+                        button: true,
+                        label: l.more,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _more,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(4, 10, 20, 10),
+                            child: Icon(
+                              Icons.more_horiz,
+                              size: 24,
+                              color: color,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 // 글씨가 아주 크면 버튼이 위로 넘치므로 밀어서 본다.
@@ -800,6 +1015,8 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
                               child: Text(
                                 [
                                   _caption(l, locale, sent),
+                                  if (_openers case final names?)
+                                    l.openedBy(names),
                                   if (links.lastOrNull case final link?)
                                     l.linkUntil(
                                       DateFormat.MMMd(locale)

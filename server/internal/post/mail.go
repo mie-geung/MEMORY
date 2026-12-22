@@ -222,6 +222,7 @@ func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, 
 	var in struct {
 		Mid       string     `json:"mid"`
 		Blob      string     `json:"blob"`
+		Quiet     bool       `json:"quiet"`
 		Envelopes []envelope `json:"envelopes"`
 	}
 	if err := decode(body, &in); err != nil {
@@ -300,8 +301,10 @@ func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, 
 	if err != nil {
 		return nil, err
 	}
-	for _, uid := range arrived {
-		s.queuePush(uid, NewsPhoto)
+	if !in.Quiet {
+		for _, uid := range arrived {
+			s.queuePush(uid, NewsPhoto)
+		}
 	}
 	return map[string]any{"results": results}, nil
 }

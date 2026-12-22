@@ -46,6 +46,12 @@ class _ArrivedPageState extends State<ArrivedPage>
   );
   static DateTime _when(Arrival a) => a.reaction?.at ?? a.card.createdAt;
 
+  /// 열기 전에는 무엇인지 알 수 없게 흐리게 보여 준다.
+  late final bool _veiled = switch (_newest.reaction) {
+    final reaction? => reaction.sensitive,
+    null => LibraryScope.read(context).isVeiled(_newest.card),
+  };
+
   /// 반응이면 원래 사진 위에 겹친 모습.
   PhotoCard? _drawing;
 
@@ -146,6 +152,7 @@ class _ArrivedPageState extends State<ArrivedPage>
         if ((a.reaction != null) == reacted) a,
     ];
     final newest = _newest.card;
+    final library = LibraryScope.of(context);
     return Scaffold(
       body: SafeArea(
         minimum: const EdgeInsets.only(bottom: 24),
@@ -176,6 +183,8 @@ class _ArrivedPageState extends State<ArrivedPage>
                   Text(
                     reacted
                         ? l.arrivedReaction(same.length)
+                        : same.length == 1 && library.isFirst(newest)
+                        ? l.arrivedFirst
                         : l.arrived(same.length),
                     textAlign: TextAlign.center,
                     style: MemoryText.title,
@@ -197,6 +206,7 @@ class _ArrivedPageState extends State<ArrivedPage>
                                 card: newest,
                                 radius: 28,
                                 drawing: _drawing,
+                                blurred: _veiled,
                               ),
                             ),
                           ),
