@@ -445,7 +445,7 @@ class Mail extends ChangeNotifier {
       final arrived = DateTime.fromMillisecondsSinceEpoch(
         at.clamp(0, now.millisecondsSinceEpoch ~/ 1000) * 1000,
       );
-      final (:card, :files) = CardPackage.unpack(
+      final (:card, :files) = await CardPackage.unpack(
         package,
         id: id,
         at: arrived,

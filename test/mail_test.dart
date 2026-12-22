@@ -22,6 +22,20 @@ import 'phones.dart';
 final _photo = img.encodeJpg(img.Image(width: 300, height: 400));
 final _png = img.encodePng(img.Image(width: 30, height: 20, numChannels: 4));
 
+/// 길이 없는 표시(FF 01) 뒤에 가짜 크기 10x10을 숨긴 5000x5000 사진.
+/// 표시의 길이를 읽는 쪽은 10x10으로, 해독기는 5000x5000으로 본다.
+final _liar = () {
+  final note = Uint8List(65526)..setAll(0, [0xFF, 0xFE, 0xFF, 0xF4]);
+  final fake = [0xFF, 0xC0, 0, 17, 8, 0, 10, 0, 10, 3, 0, 0];
+  return Uint8List.fromList([
+    ...[0xFF, 0xD8, 0xFF, 0x01],
+    ...note,
+    ...[0xFF, 0xFE, 0, 6 + fake.length, 0, 0, 0, 0],
+    ...fake,
+    ...img.encodeJpg(img.Image(width: 5000, height: 5000)).skip(2),
+  ]);
+}();
+
 const _secret = '아무도 모르는 글 SecretWords';
 
 List<CardItem> get _front => const [
@@ -523,13 +537,14 @@ Future<void> main() async {
           c,
           (name) async => name.startsWith('photo') ? photo ?? _photo : png,
         );
-    PhotoCard unpack(Uint8List bytes) => CardPackage.unpack(
-      bytes,
-      id: 'r1',
-      at: DateTime(2026),
-      from: 'x',
-      nameOf: (n) => FileStore.receivedName('r1', n),
-    ).card;
+    Future<PhotoCard> unpack(Uint8List bytes) async =>
+        (await CardPackage.unpack(
+          bytes,
+          id: 'r1',
+          at: DateTime(2026),
+          from: 'x',
+          nameOf: (n) => FileStore.receivedName('r1', n),
+        )).card;
     Uint8List make(Object? list, [List<Uint8List> files = const []]) {
       final json = utf8.encode(list is String ? list : jsonEncode(list));
       return Uint8List.fromList([
@@ -556,9 +571,11 @@ Future<void> main() async {
       'color': 0,
     };
 
-    test('이상한 것은 거절한다', () {
-      expect(unpack(make(list([text()]), [_photo])).front, hasLength(1));
+    test('이상한 것은 거절한다', () async {
+      final good = await unpack(make(list([text()]), [_photo]));
+      expect(good.front, hasLength(1));
       final big = img.encodePng(img.Image(width: 5000, height: 2));
+      final torn = Uint8List.fromList(_png)..[20] ^= 1;
       final deep = '${'[' * 5000}${']' * 5000}';
       for (final (why, bytes) in [
         ('비어 있음', Uint8List(0)),
@@ -573,6 +590,11 @@ Future<void> main() async {
         (
           '너무 큰 그림',
           make(list([], files: [_photo.length, big.length]), [_photo, big]),
+        ),
+        ('크기를 속인 사진', make(list([], files: [_liar.length]), [_liar])),
+        (
+          '해독기가 읽지 못하는 그림',
+          make(list([], files: [_photo.length, torn.length]), [_photo, torn]),
         ),
         ('너무 많은 물건', make(list(List.filled(501, 'x')), [_photo])),
         ('너무 긴 글', make(list([text(text: 'a' * 1001)]), [_photo])),
@@ -589,22 +611,22 @@ Future<void> main() async {
             ),
           ),
       ]) {
-        expect(() => unpack(bytes), throwsFormatException, reason: why);
+        await expectLater(unpack(bytes), throwsFormatException, reason: why);
       }
-      expect(
-        () => unpack(make({...list([]), 'v': 2}, [_photo])),
+      await expectLater(
+        unpack(make({...list([]), 'v': 2}, [_photo])),
         throwsA(isA<NewerEnvelope>()),
       );
     });
 
-    test('무한대와 모르는 것이 있어도 열리고 다시 저장된다', () {
+    test('무한대와 모르는 것이 있어도 열리고 다시 저장된다', () async {
       final json = jsonEncode(
         list([
           text(),
           {'type': 'hologram', 'n': 1},
         ]),
       ).replaceFirst('"n":1', '"n":1e999,"m":1e308');
-      final card = unpack(make(json, [_photo]));
+      final card = await unpack(make(json, [_photo]));
       expect(card.front.last, isA<UnknownItem>());
       expect(PhotoCard.fromRow(card.toRow()).front, hasLength(2));
     });
@@ -625,7 +647,7 @@ Future<void> main() async {
     test('파일이 없는 스티커와 읽지 못한 스티커는 빼고 보낸다', () async {
       final bad = CardItem.fromJson({'type': 'sticker', 'file': 'x.png'});
       final bytes = await pack(card(front: [..._front, bad]));
-      expect(unpack(bytes).front.single, isA<StrokeItem>());
+      expect((await unpack(bytes)).front.single, isA<StrokeItem>());
     });
 
     test('한 바이트만 바뀌거나 잘려도 열리지 않는다', () async {
@@ -652,6 +674,7 @@ Future<void> main() async {
       for (final cut in [0, 1, 3, 20]) {
         expect(() => imageSize(_photo.sublist(0, cut)), throwsFormatException);
       }
+      expect(() => imageSize(_liar), throwsFormatException);
     });
   });
 }

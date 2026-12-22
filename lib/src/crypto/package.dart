@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' show Offset;
+import 'dart:ui' show ImageDescriptor, ImmutableBuffer, Offset;
 
 import 'package:characters/characters.dart';
 import 'package:sodium/sodium.dart';
@@ -48,7 +48,7 @@ abstract final class CardPackage {
       numbers[item.file] = bytes == null ? null : files.length;
       if (bytes != null) files.add(bytes);
     }
-    _checkImages(files);
+    await _checkImages(files);
 
     Object? side(List<CardItem> items, Map<String, Object?> meta) {
       final json =
@@ -89,13 +89,13 @@ abstract final class CardPackage {
   /// 받은 꾸러미를 푼다. 조금이라도 이상하면 [FormatException],
   /// 더 새 버전의 꾸러미면 [NewerEnvelope].
   /// [nameOf]는 파일 번호에 붙일 새 이름을 준다. 답에는 쓰인 파일만 있다.
-  static ({PhotoCard card, Map<String, Uint8List> files}) unpack(
+  static Future<({PhotoCard card, Map<String, Uint8List> files})> unpack(
     Uint8List bytes, {
     required String id,
     required DateTime at,
     required String from,
     required String Function(int number) nameOf,
-  }) {
+  }) async {
     if (bytes.length < 4) throw const FormatException('Too short');
     final length = ByteData.sublistView(bytes).getUint32(0);
     if (length > _maxList || length > bytes.length - 4) {
@@ -124,7 +124,7 @@ abstract final class CardPackage {
     }
     if (start != bytes.length) throw const FormatException('Extra bytes');
     if (files.first case [0xFF, 0xD8, ...]) {
-      _checkImages(files, broken: const FormatException('Bad images'));
+      await _checkImages(files, broken: const FormatException('Bad images'));
     } else {
       throw const FormatException('Photo is not a JPEG');
     }
@@ -277,17 +277,36 @@ abstract final class CardPackage {
     }
   }
 
-  static void _checkImages(
+  static Future<void> _checkImages(
     List<Uint8List> files, {
     Exception broken = const TooBig(),
-  }) {
+  }) async {
     var pixels = 0;
     for (final file in files) {
-      final (w, h) = imageSize(file);
+      final (w, h) = await _decodedSize(file);
       pixels += w * h;
       if (w < 1 || h < 1 || w > _maxSide || h > _maxSide) throw broken;
       if (pixels > _maxPixels) throw broken;
     }
+  }
+
+  /// 화면에 그릴 때 쓰는 해독기가 보는 크기. 그림을 펼치지는 않는다.
+  /// 우리가 머리글에서 읽은 크기와 다르면 속이려고 만든 파일이다.
+  static Future<(int, int)> _decodedSize(Uint8List file) async {
+    final (w, h) = imageSize(file);
+    final buffer = await ImmutableBuffer.fromUint8List(file);
+    try {
+      final image = await ImageDescriptor.encoded(buffer);
+      final size = (image.width, image.height);
+      image.dispose();
+      // 눕혀 찍은 사진은 해독기가 세워서 알려 준다.
+      if (size == (w, h) || size == (h, w)) return size;
+    } on Exception {
+      // 해독기가 읽지 못한다. 아래에서 거절한다.
+    } finally {
+      buffer.dispose();
+    }
+    throw const FormatException('Bad image');
   }
 }
 
@@ -313,8 +332,12 @@ abstract final class CardPackage {
           !const {0xC4, 0xC8, 0xCC}.contains(marker)) {
         return (data.getUint16(i + 7), data.getUint16(i + 5));
       }
-      if (marker == 0xDA) break;
-      i += 2 + data.getUint16(i + 2);
+      // 길이가 없는 표시(01, D0~D9)는 크기 앞에 올 까닭이 없다. 길이를 잘못 세면
+      // 해독기와 다른 크기를 읽게 되므로 받지 않는다.
+      if (marker <= 0x01 || (marker >= 0xD0 && marker <= 0xDA)) break;
+      final length = data.getUint16(i + 2);
+      if (length < 2) break;
+      i += 2 + length;
     }
   }
   throw const FormatException('Not a JPEG or PNG');
