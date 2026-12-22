@@ -41,6 +41,14 @@
   "leaveTitle": "저장하지 않고 나갈까요?",
   "leave": "나가기",
   "keepEditing": "계속 꾸미기",
-  "startFailed": "사진을 불러오지 못했어요.\n저장 공간을 확인하고 다시 해 주세요.",
-  "retry": "다시 하기"
+  "startFailed": "사진을 불러오지 못했어요",
+  "startFailedBody": "사진은 그대로 있어요.\n저장 공간을 확인하고 다시 해 주세요.",
+  "leaveBody": "마지막에 꾸민 내용을 저장하지 못했어요.\n지금 나가면 그 부분은 사라져요.",
+  "retry": "다시 하기",
+  "replay": "다시 보기",
+  "save": "저장",
+  "savedToPhotos": "앞면과 뒷면을 사진첩에 저장했어요",
+  "photosDenied": "사진첩에 저장할 수 없어요. 설정에서 켤 수 있어요.",
+  "cutObject": "물건만",
+  "cutObjectNone": "물건을 찾지 못했어요. 손가락으로 오려 보세요."
 }

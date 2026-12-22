@@ -221,19 +221,19 @@ abstract class AppLocalizations {
   /// No description provided for @back.
   ///
   /// In en, this message translates to:
-  /// **'See back'**
+  /// **'Flip'**
   String get back;
 
   /// No description provided for @front.
   ///
   /// In en, this message translates to:
-  /// **'See front'**
+  /// **'Flip'**
   String get front;
 
   /// No description provided for @edit.
   ///
   /// In en, this message translates to:
-  /// **'Decorate'**
+  /// **'Edit'**
   String get edit;
 
   /// No description provided for @hintText.
@@ -347,14 +347,62 @@ abstract class AppLocalizations {
   /// No description provided for @startFailed.
   ///
   /// In en, this message translates to:
-  /// **'Couldn\'t load your photos.\nCheck your storage and try again.'**
+  /// **'Couldn\'t load your photos'**
   String get startFailed;
+
+  /// No description provided for @startFailedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos are still here.\nCheck your storage and try again.'**
+  String get startFailedBody;
+
+  /// No description provided for @leaveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your latest changes couldn\'t be saved. If you leave now, you\'ll lose them.'**
+  String get leaveBody;
 
   /// No description provided for @retry.
   ///
   /// In en, this message translates to:
   /// **'Try again'**
   String get retry;
+
+  /// No description provided for @replay.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay'**
+  String get replay;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @savedToPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved the front and back to Photos'**
+  String get savedToPhotos;
+
+  /// No description provided for @photosDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t save to Photos. You can turn it on in Settings.'**
+  String get photosDenied;
+
+  /// No description provided for @cutObject.
+  ///
+  /// In en, this message translates to:
+  /// **'Object'**
+  String get cutObject;
+
+  /// No description provided for @cutObjectNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t find an object. Try cutting it out by hand.'**
+  String get cutObjectNone;
 }
 
 class _AppLocalizationsDelegate

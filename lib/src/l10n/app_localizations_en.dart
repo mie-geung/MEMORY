@@ -70,13 +70,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleted => 'Deleted';
 
   @override
-  String get back => 'See back';
+  String get back => 'Flip';
 
   @override
-  String get front => 'See front';
+  String get front => 'Flip';
 
   @override
-  String get edit => 'Decorate';
+  String get edit => 'Edit';
 
   @override
   String get hintText => 'Tap anywhere to write';
@@ -135,9 +135,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keepEditing => 'Keep editing';
 
   @override
-  String get startFailed =>
-      'Couldn\'t load your photos.\nCheck your storage and try again.';
+  String get startFailed => 'Couldn\'t load your photos';
+
+  @override
+  String get startFailedBody =>
+      'Your photos are still here.\nCheck your storage and try again.';
+
+  @override
+  String get leaveBody =>
+      'Your latest changes couldn\'t be saved. If you leave now, you\'ll lose them.';
 
   @override
   String get retry => 'Try again';
+
+  @override
+  String get replay => 'Replay';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get savedToPhotos => 'Saved the front and back to Photos';
+
+  @override
+  String get photosDenied =>
+      'Can\'t save to Photos. You can turn it on in Settings.';
+
+  @override
+  String get cutObject => 'Object';
+
+  @override
+  String get cutObjectNone =>
+      'Couldn\'t find an object. Try cutting it out by hand.';
 }

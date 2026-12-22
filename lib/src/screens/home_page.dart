@@ -9,6 +9,7 @@ import '../state/library.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/card_thumb.dart';
 import '../widgets/common.dart';
+import '../widgets/film_strip.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
 import 'viewer_page.dart';
@@ -75,8 +76,7 @@ class HomePage extends StatelessWidget {
       ),
     );
     if (delete != true) return;
-    final card = await library.open(info.id);
-    await library.delete(info);
+    final undo = await library.delete(info);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -85,12 +85,7 @@ class HomePage extends StatelessWidget {
           content: Text(l.deleted),
           duration: const Duration(seconds: 5),
           persist: false,
-          action: card == null
-              ? null
-              : SnackBarAction(
-                  label: l.undo,
-                  onPressed: () => library.save(card),
-                ),
+          action: SnackBarAction(label: l.undo, onPressed: undo),
         ),
       );
   }
@@ -221,33 +216,11 @@ class HomePage extends StatelessWidget {
               ),
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            sliver: SliverGrid.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 12,
-                childAspectRatio: 112 / 138,
-              ),
-              itemCount: rest.length,
-              itemBuilder: (context, i) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: SizedBox.expand(child: tile(rest[i], 20))),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 2),
-                    child: Text(
-                      DateFormat('M.dd').format(rest[i].createdAt),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: MemoryColors.secondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          SliverToBoxAdapter(
+            child: FilmStrip(
+              count: rest.length,
+              itemBuilder: (context, i) => tile(rest[i], 20),
+              labelOf: (i) => DateFormat.MMMd(locale).format(rest[i].createdAt),
             ),
           ),
         ],

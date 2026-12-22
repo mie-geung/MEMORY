@@ -7,9 +7,12 @@ import '../models/photo_card.dart';
 
 /// 휴대폰 안 SQLite(`memory.db`). SQL은 이 파일에만 쓴다.
 class CardRepository {
-  CardRepository(this._db);
+  CardRepository(this._db, {this.isNew = false});
 
   final Database _db;
+
+  /// 기록 파일을 방금 새로 만들었는지. 처음 설치했거나 파일이 없어진 것이다.
+  final bool isNew;
 
   /// 표를 바꾸면 1 올리고 onUpgrade를 적는다(사용자 기록이 지워지지 않게).
   static const schemaVersion = 1;
@@ -20,11 +23,13 @@ class CardRepository {
     String? path,
   }) async {
     final f = factory ?? databaseFactory;
+    var isNew = false;
     final db = await f.openDatabase(
       path ?? p.join(await f.getDatabasesPath(), 'memory.db'),
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onCreate: (db, _) async {
+          isNew = true;
           await db.execute('''
             CREATE TABLE cards (
               id         TEXT    PRIMARY KEY NOT NULL,
@@ -47,7 +52,7 @@ class CardRepository {
         },
       ),
     );
-    return CardRepository(db);
+    return CardRepository(db, isNew: isNew);
   }
 
   Future<List<CardInfo>> cards() async => [
@@ -76,8 +81,20 @@ class CardRepository {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
-  Future<void> delete(String id) =>
-      _db.delete('cards', where: 'id = ?', whereArgs: [id]);
+  /// 지우고, 되돌릴 때 쓸 기록을 돌려준다. 읽을 수 없는 카드도 그대로 돌아오게
+  /// 풀어 보지 않은 원래 값을 준다. 이미 없으면 null.
+  Future<Map<String, Object?>?> delete(String id) =>
+      _db.transaction((txn) async {
+        final rows = await txn.query('cards', where: 'id = ?', whereArgs: [id]);
+        await txn.delete('cards', where: 'id = ?', whereArgs: [id]);
+        return rows.isEmpty ? null : rows.single;
+      });
+
+  Future<void> restore(Map<String, Object?> deleted) => _db.insert(
+    'cards',
+    deleted,
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
 
   Future<List<Cutout>> cutouts() async => [
     for (final r in await _db.query('cutouts', orderBy: 'added_at DESC'))

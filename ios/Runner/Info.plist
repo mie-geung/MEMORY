@@ -33,6 +33,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>To take a photo to decorate.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>To save your decorated photo.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>To pick a photo to decorate.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -24,15 +24,13 @@ class TestLibrary extends Library {
 }
 
 /// 휴대폰 대신 메모리 DB와 임시 폴더를 쓴다.
-Future<TestLibrary> testLibrary(Directory dir) async {
+Future<TestLibrary> testLibrary(Directory dir) async =>
+    TestLibrary(await emptyRepository(), FileStore(dir));
+
+/// [path]를 주면 진짜 파일에 저장한다.
+Future<CardRepository> emptyRepository([String path = inMemoryDatabasePath]) {
   sqfliteFfiInit();
-  return TestLibrary(
-    await CardRepository.open(
-      factory: databaseFactoryFfiNoIsolate,
-      path: inMemoryDatabasePath,
-    ),
-    FileStore(dir),
-  );
+  return CardRepository.open(factory: databaseFactoryFfiNoIsolate, path: path);
 }
 
 Future<ui.Image> solidImage(int w, int h, ui.Color color) async {

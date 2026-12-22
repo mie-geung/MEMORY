@@ -36,8 +36,32 @@ class StartFailedApp extends StatelessWidget {
               padding: const EdgeInsets.all(32),
               child: Column(
                 children: [
-                  Text(l.startFailed, textAlign: TextAlign.center),
+                  const Icon(
+                    Icons.image_outlined,
+                    size: 56,
+                    color: MemoryColors.secondary,
+                  ),
                   const SizedBox(height: 24),
+                  Text(
+                    l.startFailed,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l.startFailedBody,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.5,
+                      color: MemoryColors.secondary,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
                   PillButton(label: l.retry, onTap: onRetry),
                 ],
               ),

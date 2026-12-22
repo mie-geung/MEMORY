@@ -133,8 +133,32 @@ class AppLocalizationsKo extends AppLocalizations {
   String get keepEditing => '계속 꾸미기';
 
   @override
-  String get startFailed => '사진을 불러오지 못했어요.\n저장 공간을 확인하고 다시 해 주세요.';
+  String get startFailed => '사진을 불러오지 못했어요';
+
+  @override
+  String get startFailedBody => '사진은 그대로 있어요.\n저장 공간을 확인하고 다시 해 주세요.';
+
+  @override
+  String get leaveBody => '마지막에 꾸민 내용을 저장하지 못했어요.\n지금 나가면 그 부분은 사라져요.';
 
   @override
   String get retry => '다시 하기';
+
+  @override
+  String get replay => '다시 보기';
+
+  @override
+  String get save => '저장';
+
+  @override
+  String get savedToPhotos => '앞면과 뒷면을 사진첩에 저장했어요';
+
+  @override
+  String get photosDenied => '사진첩에 저장할 수 없어요. 설정에서 켤 수 있어요.';
+
+  @override
+  String get cutObject => '물건만';
+
+  @override
+  String get cutObjectNone => '물건을 찾지 못했어요. 손가락으로 오려 보세요.';
 }

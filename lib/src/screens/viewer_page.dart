@@ -2,16 +2,20 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/photo_card.dart';
 import '../render/card_assets.dart';
+import '../render/export.dart';
 import '../render/paper_flip.dart';
+import '../render/replay.dart';
 import '../render/side_painter.dart';
 import '../state/library.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_source.dart';
 import 'editor_page.dart';
 
 /// 크게 보기. 옆으로 끌면 종이처럼 넘어가 뒷면이 보이고,
@@ -27,6 +31,7 @@ class ViewerPage extends StatefulWidget {
 
 class _ViewerPageState extends State<ViewerPage> {
   PageController? _pages;
+  int? _current;
 
   @override
   void dispose() {
@@ -45,12 +50,14 @@ class _ViewerPageState extends State<ViewerPage> {
     return Scaffold(
       body: PageView.builder(
         controller: pages,
+        onPageChanged: (i) => setState(() => _current = i),
         scrollDirection: Axis.vertical,
         itemCount: cards.length,
         itemBuilder: (context, i) => _CardPage(
           key: ValueKey(cards[i].id),
           info: cards[i],
           position: '${i + 1} / ${cards.length}',
+          active: i == (_current ?? pages.initialPage),
         ),
       ),
     );
@@ -59,10 +66,18 @@ class _ViewerPageState extends State<ViewerPage> {
 
 /// 카드의 그림 기록을 읽어 [_CardView]에 준다. 고치고 돌아오면 다시 읽는다.
 class _CardPage extends StatefulWidget {
-  const _CardPage({super.key, required this.info, required this.position});
+  const _CardPage({
+    super.key,
+    required this.info,
+    required this.position,
+    required this.active,
+  });
 
   final CardInfo info;
   final String position;
+
+  /// 지금 화면에 있는 카드. 옆 카드는 미리 만들어져도 재생하지 않는다.
+  final bool active;
 
   @override
   State<_CardPage> createState() => _CardPageState();
@@ -96,7 +111,13 @@ class _CardPageState extends State<_CardPage> {
   @override
   Widget build(BuildContext context) {
     final card = _card;
-    if (card != null) return _CardView(card: card, position: widget.position);
+    if (card != null) {
+      return _CardView(
+        card: card,
+        position: widget.position,
+        active: widget.active,
+      );
+    }
     final l = AppLocalizations.of(context);
     return SafeArea(
       child: Stack(
@@ -114,17 +135,21 @@ class _CardPageState extends State<_CardPage> {
 }
 
 class _CardView extends StatefulWidget {
-  const _CardView({required this.card, required this.position});
+  const _CardView({
+    required this.card,
+    required this.position,
+    required this.active,
+  });
 
   final PhotoCard card;
   final String position;
+  final bool active;
 
   @override
   State<_CardView> createState() => _CardViewState();
 }
 
-class _CardViewState extends State<_CardView>
-    with SingleTickerProviderStateMixin {
+class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   final _assets = CardAssets();
   int _version = 0;
   bool _loading = false;
@@ -133,14 +158,82 @@ class _CardViewState extends State<_CardView>
   late final _turn = AnimationController.unbounded(vsync: this);
   (ui.Image, ui.Image)? _snapshots;
 
+  /// 다시 그려지기. 재생하지 않을 때는 끝(1)에 멈춰 있다.
+  late final _replay = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((_) => _replayDone.value++);
+  final _replayDone = ValueNotifier(0);
+  late final _life = AppLifecycleListener(onInactive: _finishReplay);
+  ReplayPlan? _plan;
+
+  /// 이미 그려지는 것을 본 면. 처음 보는 면은 빈 모습에서 시작한다.
+  final _seen = <CardSide>{};
+  bool _loaded = false;
+  bool _saving = false;
+
+  bool get _turning => (_turn.value - _turn.value.roundToDouble()).abs() > .001;
+
   CardSide get _side =>
       _turn.value.round().isEven ? CardSide.front : CardSide.back;
+
+  /// [side]를 처음 보여 주면 다시 그린다. [again]이면 본 면도 다시 그린다.
+  void _play({bool again = false}) {
+    if (!_loaded || !widget.active) return;
+    final side = _side;
+    if (!_seen.add(side) && !again) return;
+    _dropSnapshots();
+    final plan = ReplayPlan(widget.card.items(side));
+    if (plan.duration == Duration.zero || _reduceMotion) {
+      return _finishReplay();
+    }
+    setState(() => _plan = plan);
+    _replay
+      ..duration = plan.duration
+      ..forward(from: 0);
+  }
+
+  bool get _reduceMotion {
+    final f = View.of(context).platformDispatcher.accessibilityFeatures;
+    return f.reduceMotion || f.disableAnimations;
+  }
+
+  /// 바로 끝 모습으로. 뒤집거나 나가거나 전화를 받을 때도 부른다.
+  void _finishReplay() {
+    if (_replay.value < 1) _replay.value = 1;
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    final l = AppLocalizations.of(context);
+    try {
+      if (_assets[widget.card.photo] == null) {
+        throw const FormatException('Photo not loaded');
+      }
+      for (final side in CardSide.values) {
+        await Gal.putImageBytes(
+          await exportSide(widget.card, side, _assets),
+          name: 'MEMORY_${widget.card.id}_${side.name}',
+        );
+      }
+      if (mounted) showMessage(context, l.savedToPhotos);
+    } on GalException catch (e) {
+      if (!mounted) return;
+      e.type == GalExceptionType.permissionDenied
+          ? showSettingsMessage(context, l.photosDenied)
+          : showMessage(context, l.saveFailed);
+    } on Exception {
+      if (mounted) showMessage(context, l.saveFailed);
+    } finally {
+      _saving = false;
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_loading) {
       _loading = true;
+      _life;
       _load();
     }
   }
@@ -149,8 +242,12 @@ class _CardViewState extends State<_CardView>
   void didUpdateWidget(_CardView old) {
     super.didUpdateWidget(old);
     if (!identical(old.card, widget.card)) {
+      _finishReplay();
       _dropSnapshots();
       _load();
+    }
+    if (old.active != widget.active) {
+      widget.active ? _play() : _finishReplay();
     }
   }
 
@@ -158,7 +255,12 @@ class _CardViewState extends State<_CardView>
     await _assets.load(widget.card, LibraryScope.read(context).files);
     if (!mounted) return;
     _dropSnapshots();
-    setState(() => _version++);
+    setState(() {
+      _version++;
+      _loaded = true;
+    });
+    // 넘기는 도중에 사진이 도착했으면 다 넘어간 뒤에 재생한다.
+    _turning ? _prepare() : _play();
   }
 
   void _dropSnapshots() {
@@ -172,9 +274,15 @@ class _CardViewState extends State<_CardView>
         MediaQuery.devicePixelRatioOf(context) *
         MediaQuery.sizeOf(context).width /
         canvasSize.width;
+    _finishReplay();
+    // 아직 보지 않은 면은 빈 종이로 넘어와서 그려지기 시작한다.
+    final card = widget.card.copyWith(
+      front: _seen.contains(CardSide.front) || _reduceMotion ? null : const [],
+      back: _seen.contains(CardSide.back) || _reduceMotion ? null : const [],
+    );
     _snapshots ??= (
-      snapshotSide(widget.card, CardSide.front, _assets, ratio),
-      snapshotSide(widget.card, CardSide.back, _assets, ratio),
+      snapshotSide(card, CardSide.front, _assets, ratio),
+      snapshotSide(card, CardSide.back, _assets, ratio),
     );
   }
 
@@ -190,7 +298,10 @@ class _CardViewState extends State<_CardView>
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
     );
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // 넘기는 도중 다시 잡으면 아직 멈춘 것이 아니다.
+    if (_turn.value == target) _play();
   }
 
   void _dragEnd(DragEndDetails d) {
@@ -205,6 +316,9 @@ class _CardViewState extends State<_CardView>
 
   @override
   void dispose() {
+    _life.dispose();
+    _replay.dispose();
+    _replayDone.dispose();
     _turn.dispose();
     _dropSnapshots();
     _assets.dispose();
@@ -217,18 +331,22 @@ class _CardViewState extends State<_CardView>
     final locale = Localizations.localeOf(context).toString();
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTap: _finishReplay,
       onHorizontalDragStart: (_) {
         _turn.stop();
         _prepare();
       },
-      onHorizontalDragUpdate: (d) =>
-          _turn.value -= d.primaryDelta! / (context.size!.width * 0.9),
+      onHorizontalDragUpdate: (d) {
+        if (_snapshots == null) _prepare();
+        _turn.value -= d.primaryDelta! / (context.size!.width * 0.9);
+      },
       onHorizontalDragEnd: _dragEnd,
       child: AnimatedBuilder(
-        animation: _turn,
+        // 재생이 끝나면 끝 모습 그림으로 바꾼다. 재생 중에는 그림만 다시 그린다.
+        animation: Listenable.merge([_turn, _replayDone]),
         builder: (context, _) {
           final turn = _turn.value;
-          final moving = (turn - turn.roundToDouble()).abs() > 0.001;
+          final moving = _turning;
           final onPhoto = _side == CardSide.front;
           return Stack(
             fit: StackFit.expand,
@@ -236,18 +354,7 @@ class _CardViewState extends State<_CardView>
               CardFit(
                 builder: (context, _) => CustomPaint(
                   size: Size.infinite,
-                  painter: moving && _snapshots != null
-                      ? PaperFlipPainter(
-                          front: _snapshots!.$1,
-                          back: _snapshots!.$2,
-                          turn: turn,
-                        )
-                      : SidePainter(
-                          widget.card,
-                          _side,
-                          _assets,
-                          assetsVersion: _version,
-                        ),
+                  painter: _painter(turn, moving),
                 ),
               ),
               IgnorePointer(
@@ -263,6 +370,25 @@ class _CardViewState extends State<_CardView>
         },
       ),
     );
+  }
+
+  CustomPainter _painter(double turn, bool moving) {
+    final snapshots = _snapshots, plan = _plan;
+    if (moving && snapshots != null) {
+      return PaperFlipPainter(
+        front: snapshots.$1,
+        back: snapshots.$2,
+        turn: turn,
+      );
+    }
+    if (_replay.value < 1 && plan != null) {
+      return ReplayPainter(widget.card, _side, _assets, plan, _replay);
+    }
+    // 사진을 읽는 동안 다 그려진 모습이 먼저 비치지 않게 한다.
+    final card = _seen.contains(_side) || _reduceMotion
+        ? widget.card
+        : widget.card.copyWith(front: const [], back: const []);
+    return SidePainter(card, _side, _assets, assetsVersion: _version);
   }
 
   Widget _overlay(AppLocalizations l, String locale, bool onPhoto) {
@@ -307,24 +433,37 @@ class _CardViewState extends State<_CardView>
                   ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                  child: Row(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       PillButton(
                         light: true,
                         label: onPhoto ? l.back : l.front,
                         onTap: () => _settle(_turn.value.roundToDouble() + 1),
                       ),
-                      const SizedBox(width: 12),
                       PillButton(
                         light: true,
                         label: l.edit,
-                        onTap: () => Navigator.push(
-                          context,
-                          fadeRoute<void>(
-                            EditorPage(card: widget.card, side: _side),
-                          ),
-                        ),
+                        onTap: () {
+                          _finishReplay();
+                          Navigator.push(
+                            context,
+                            fadeRoute<void>(
+                              EditorPage(card: widget.card, side: _side),
+                            ),
+                          );
+                        },
                       ),
+                      if (widget.card
+                          .items(_side)
+                          .any((i) => i is! UnknownItem))
+                        PillButton(
+                          light: true,
+                          label: l.replay,
+                          onTap: () => _play(again: true),
+                        ),
+                      PillButton(light: true, label: l.save, onTap: _save),
                     ],
                   ),
                 ),

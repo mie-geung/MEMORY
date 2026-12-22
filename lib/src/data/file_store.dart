@@ -85,6 +85,14 @@ class FileStore {
     return name;
   }
 
+  /// 앱에 있는 사진의 카드 id들.
+  Future<List<String>> photoIds() async => [
+    await for (final entry in root.list())
+      if (RegExp(r'^photo_(\d+)\.jpg$').firstMatch(p.basename(entry.path))
+          case final match?)
+        match[1]!,
+  ];
+
   /// 어떤 카드도 쓰지 않는 사진과 미리보기를 지운다. 앱을 켤 때만 부른다.
   Future<void> removeUnused(List<CardInfo> cards) async {
     final used = {

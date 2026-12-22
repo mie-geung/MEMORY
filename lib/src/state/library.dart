@@ -24,6 +24,7 @@ class Library extends ChangeNotifier {
   List<Cutout> get cutouts => _cutouts;
 
   Future<void> load() async {
+    if (_repository.isNew) await _recover();
     _cards = await _repository.cards();
     _cutouts = await _repository.cutouts();
     notifyListeners();
@@ -32,6 +33,27 @@ class Library extends ChangeNotifier {
     } on FileSystemException catch (e) {
       // 정리는 다음에 켤 때 다시 한다.
       debugPrint('cleanup failed: ${e.osError}');
+    }
+  }
+
+  /// 기록 파일이 깨져 운영체제가 지웠을 때, 남은 사진으로 카드를 다시 만든다.
+  /// 꾸민 내용은 없지만 사진은 정리되지 않고 남는다.
+  Future<void> _recover() async {
+    try {
+      for (final id in await files.photoIds()) {
+        // id는 만든 시각이다(_newId).
+        final made = DateTime.fromMicrosecondsSinceEpoch(int.parse(id));
+        await _repository.save(
+          PhotoCard(
+            id: id,
+            photo: 'photo_$id.jpg',
+            createdAt: made,
+            updatedAt: made,
+          ),
+        );
+      }
+    } on FileSystemException catch (e) {
+      debugPrint('recover failed: ${e.osError}');
     }
   }
 
@@ -54,12 +76,16 @@ class Library extends ChangeNotifier {
 
   Future<void> save(PhotoCard card) async {
     await _repository.save(card);
+    _put(card.info);
+  }
+
+  void _put(CardInfo card) {
     final i = _cards.indexWhere((c) => c.id == card.id);
     _cards = [..._cards];
     if (i >= 0) {
-      _cards[i] = card.info;
+      _cards[i] = card;
     } else {
-      _cards.add(card.info);
+      _cards.add(card);
       _cards.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     }
     notifyListeners();
@@ -79,14 +105,19 @@ class Library extends ChangeNotifier {
     }
   }
 
-  /// 되돌리기는 같은 카드를 다시 [save]하면 된다(사진 파일은 바로 지우지 않는다).
-  Future<void> delete(CardInfo card) async {
-    await _repository.delete(card.id);
+  /// 되돌리는 함수를 준다. 사진 파일은 다음에 앱을 켤 때 지우므로 그때까지 돌아온다.
+  Future<Future<void> Function()> delete(CardInfo card) async {
+    final deleted = await _repository.delete(card.id);
     _cards = [
       for (final c in _cards)
         if (c.id != card.id) c,
     ];
     notifyListeners();
+    return () async {
+      if (deleted == null) return;
+      await _repository.restore(deleted);
+      _put(card);
+    };
   }
 
   Future<Cutout> addCutout(Uint8List png, Size size) async {
