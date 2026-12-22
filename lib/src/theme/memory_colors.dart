@@ -25,4 +25,12 @@ abstract final class MemoryColors {
     Color(0xFF2F6FE4),
     Color(0xFF9B6CF0),
   ];
+
+  /// 사진이 없는 친구의 얼굴 바탕.
+  static const faces = [
+    Color(0xFFD98E73),
+    Color(0xFF6F8FAF),
+    Color(0xFF7FA37A),
+    Color(0xFFA08BB5),
+  ];
 }

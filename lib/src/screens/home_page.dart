@@ -12,36 +12,38 @@ import '../theme/memory_colors.dart';
 import '../widgets/card_thumb.dart';
 import '../widgets/common.dart';
 import '../widgets/film_strip.dart';
+import '../widgets/notice.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
+import 'main_page.dart';
 import 'viewer_page.dart';
 
-const _buttonSize = 56.0;
 const _smallestPhoto = 150.0;
+
+/// 사진을 골라 새 카드를 꾸민다.
+Future<void> createCard(BuildContext context) async {
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  final library = LibraryScope.read(context);
+  final l = AppLocalizations.of(context);
+  final path = await pickPhoto(context);
+  if (path == null || !context.mounted) return;
+  final PhotoCard card;
+  try {
+    card = await library.newCard(path);
+  } on Exception {
+    if (context.mounted) showMessage(context, l.photoFailed);
+    return;
+  } finally {
+    // 꾸미는 도중 앱이 꺼져도 원본이 남지 않게 옮기자마자 지운다.
+    await discardPicked(path);
+  }
+  if (!context.mounted) return;
+  await Navigator.push(context, fadeRoute<void>(EditorPage(card: card)));
+}
 
 /// 메인. 가장 최근 사진 하나를 크게, 나머지는 아래에 작게.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
-
-  Future<void> _create(BuildContext context) async {
-    ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    final library = LibraryScope.read(context);
-    final l = AppLocalizations.of(context);
-    final path = await pickPhoto(context);
-    if (path == null || !context.mounted) return;
-    final PhotoCard card;
-    try {
-      card = await library.newCard(path);
-    } on Exception {
-      if (context.mounted) showMessage(context, l.photoFailed);
-      return;
-    } finally {
-      // 꾸미는 도중 앱이 꺼져도 원본이 남지 않게 옮기자마자 지운다.
-      await discardPicked(path);
-    }
-    if (!context.mounted) return;
-    await Navigator.push(context, fadeRoute<void>(EditorPage(card: card)));
-  }
 
   Future<void> _open(BuildContext context, CardInfo info) async {
     // 아래쪽 안내가 다음 화면의 도구를 가리지 않게 먼저 치운다.
@@ -99,40 +101,9 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final cards = LibraryScope.of(context).cards;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: cards.isEmpty
-            ? _Empty(onPick: () => _create(context))
-            : _grid(context, l, cards),
-      ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-      floatingActionButton: cards.isEmpty
-          ? null
-          : Semantics(
-              button: true,
-              label: l.pickPhoto,
-              child: GestureDetector(
-                onTap: () => _create(context),
-                child: Container(
-                  width: _buttonSize,
-                  height: _buttonSize,
-                  decoration: const BoxDecoration(
-                    color: MemoryColors.ink,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Color(0x24000000),
-                        blurRadius: 24,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.add, color: MemoryColors.card),
-                ),
-              ),
-            ),
-    );
+    return cards.isEmpty
+        ? _Empty(onPick: () => createCard(context))
+        : _grid(context, l, cards);
   }
 
   Widget _grid(BuildContext context, AppLocalizations l, List<CardInfo> all) {
@@ -207,12 +178,7 @@ class HomePage extends StatelessWidget {
       ),
     ];
 
-    // + 단추와 그 위 틈까지의 자리.
-    final below =
-        _buttonSize +
-        kFloatingActionButtonMargin +
-        MediaQuery.viewPaddingOf(context).bottom +
-        12;
+    final below = navSpace(context);
     return LayoutBuilder(
       builder: (context, box) {
         final photoHeight = (box.maxWidth - 40) * 410 / 353;
@@ -230,7 +196,7 @@ class HomePage extends StatelessWidget {
             children: [header, photo],
           );
         }
-        // 첫 화면에서 '최근' 줄이 + 단추에 가리지 않게 큰 사진이 남는 자리에 맞춘다.
+        // 첫 화면에서 '최근' 줄이 아래 메뉴에 가리지 않게 큰 사진이 남는 자리에 맞춘다.
         // 글씨가 아주 커서 자리가 모자라면 화면이 아래로 넘어간다.
         final texts = MediaQuery.textScalerOf(context).scale(80) * 1.5;
         final needed = texts + FilmStrip.itemSize.height + 76 + _smallestPhoto;
@@ -280,35 +246,10 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              l.emptyTitle,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              l.emptyBody,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
-                color: MemoryColors.secondary,
-              ),
-            ),
-            const SizedBox(height: 32),
-            PillButton(label: l.pickPhoto, onTap: onPick),
-          ],
-        ),
-      ),
+    return Notice(
+      title: l.emptyTitle,
+      body: l.emptyBody,
+      children: [PillButton(label: l.pickPhoto, onTap: onPick)],
     );
   }
 }

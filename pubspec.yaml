@@ -18,6 +18,15 @@ dependencies:
   image: ^4.13.1
   url_launcher: ^6.3.3
   gal: ^3.0.2
+  sodium: 4.1.2+1
+  flutter_secure_storage: ^11.2.0
+  mobile_scanner: ^7.5.1
+  qr_flutter: ^4.1.0
+  app_links: ^7.2.2
+  share_plus: ^13.3.1
+  http: ^1.7.0
+  crypto: ^3.0.8
+  characters: ^1.4.1
 
 dev_dependencies:
   flutter_test:

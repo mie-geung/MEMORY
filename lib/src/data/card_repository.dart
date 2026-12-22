@@ -1,60 +1,14 @@
 import 'dart:ui' show Size;
 
-import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/photo_card.dart';
 
-/// 휴대폰 안 SQLite(`memory.db`). SQL은 이 파일에만 쓴다.
+/// 카드와 오린 사진의 기록.
 class CardRepository {
   CardRepository(this._db);
 
   final Database _db;
-
-  /// 표를 바꾸면 1 올리고 onUpgrade를 적는다(사용자 기록이 지워지지 않게).
-  static const schemaVersion = 1;
-
-  /// 기록 파일이 없어서 새로 만들 때는 [leftovers]의 카드를 함께 넣는다.
-  /// 표 만들기와 한 묶음이라, 도중에 꺼지거나 오류가 나면 새 파일도 없던 일이
-  /// 되고 다음에 처음부터 다시 한다. [factory]와 [path]는 테스트에서 쓴다.
-  static Future<CardRepository> open({
-    required Future<List<PhotoCard>> Function() leftovers,
-    DatabaseFactory? factory,
-    String? path,
-  }) async {
-    final f = factory ?? databaseFactory;
-    final db = await f.openDatabase(
-      path ?? p.join(await f.getDatabasesPath(), 'memory.db'),
-      options: OpenDatabaseOptions(
-        version: schemaVersion,
-        onCreate: (db, _) async {
-          await db.execute('''
-            CREATE TABLE cards (
-              id         TEXT    PRIMARY KEY NOT NULL,
-              photo      TEXT    NOT NULL,
-              created_at INTEGER NOT NULL,
-              updated_at INTEGER NOT NULL,
-              is_draft   INTEGER NOT NULL CHECK (is_draft IN (0, 1)),
-              front      TEXT    NOT NULL,
-              back       TEXT    NOT NULL
-            )
-          ''');
-          await db.execute('''
-            CREATE TABLE cutouts (
-              file     TEXT    PRIMARY KEY NOT NULL,
-              width    REAL    NOT NULL,
-              height   REAL    NOT NULL,
-              added_at INTEGER NOT NULL
-            )
-          ''');
-          for (final card in await leftovers()) {
-            await db.insert('cards', card.toRow());
-          }
-        },
-      ),
-    );
-    return CardRepository(db);
-  }
 
   Future<List<CardInfo>> cards() async => [
     for (final row in await _db.query(
@@ -115,6 +69,4 @@ class CardRepository {
     'height': c.size.height,
     'added_at': c.addedAt.millisecondsSinceEpoch,
   });
-
-  Future<void> close() => _db.close();
 }

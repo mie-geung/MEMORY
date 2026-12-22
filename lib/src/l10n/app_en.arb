@@ -50,5 +50,100 @@
   "savedToPhotos": "Saved the front and back to Photos",
   "photosDenied": "Can't save to Photos. You can turn it on in Settings.",
   "cutObject": "Object",
-  "cutObjectNone": "Couldn't find an object. Try cutting it out by hand."
+  "cutObjectNone": "Couldn't find an object. Try cutting it out by hand.",
+  "home": "Home",
+  "friends": "Friends",
+  "next": "Next",
+  "skip": "Skip",
+  "notNow": "Not now",
+  "start": "Start",
+  "nameTitle": "What’s your name?",
+  "nameBody": "Your friends will see this",
+  "nameHint": "Name",
+  "faceTitle": "Add your face?",
+  "faceBody": "You can do this later",
+  "otherPhoto": "Choose another photo",
+  "startSaveFailed": "Couldn’t get started. Check your storage and try again.",
+  "pasteLink": "Paste an invite link",
+  "linkKept": "Got the invite. Set your name to continue.",
+  "linkUnknown": "That isn’t a MEMORY invite link.",
+  "friendsEmptyTitle": "No friends yet",
+  "friendsEmptyBody": "Show your QR or send a link\nto become friends.",
+  "neverSent": "No photos shared yet",
+  "invite": "Invite",
+  "inviteTitle": "Invite a friend",
+  "inviteBody": "Have your friend scan this QR",
+  "inviteLimit": "Works for one person, for 7 days",
+  "inviteAgain": "The link you sent is for one person. This QR is a new invite.",
+  "qrLabel": "My invite QR",
+  "sendLink": "Send link",
+  "scanQr": "Scan a friend’s QR",
+  "scanBody": "Point at your friend’s QR",
+  "rename": "Change nickname",
+  "renameBody": "Only you can see this.",
+  "unfriend": "Remove friend",
+  "block": "Block",
+  "unblock": "Unblock",
+  "accept": "Become friends",
+  "offline": "No connection. Check your internet and try again.",
+  "acceptLater": "No connection right now.\nYou’ll become friends once you’re online.",
+  "tryLater": "Try again in a moment.",
+  "inviteEnded": "This invite has ended",
+  "inviteEndedBody": "It was already used or is over 7 days old.\nAsk your friend for a new one.",
+  "inviteOwn": "This is your own invite",
+  "inviteOwnBody": "A friend can open it to become friends.",
+  "inviteFriends": "You’re already friends",
+  "inviteBlocked": "This is from someone you blocked",
+  "inviteBlockedBody": "Unblock them to be friends again.",
+  "inviteBroken": "This invite won’t open",
+  "inviteBrokenBody": "The link may be cut off.\nAsk your friend to send it again.",
+  "offlineTitle": "No connection",
+  "offlineBody": "Check your internet and try again.",
+  "movedBody": "Another phone is using this name tag.",
+  "tooManyPeople": "You can have up to 1,000 friends.",
+  "keyLostTitle": "Reconnect with friends",
+  "keyLostBody": "Your photos are still here.\nThis is a new phone, so you’ll need to add friends again.",
+  "keyLostStart": "Start fresh",
+  "unfriendAskBody": "You can’t send each other photos. Photos you already have stay.",
+  "blockAskBody": "You won’t get their photos or invites. They won’t be told.",
+  "friendAsk": "Become friends\nwith {name}?",
+  "@friendAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "friendNow": "You and {name} are friends now",
+  "@friendNow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "unfriendAsk": "Remove {name}?",
+  "@unfriendAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockAsk": "Block {name}?",
+  "@blockAsk": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareText": "Be my friend on MEMORY\n{link}",
+  "@shareText": {
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  }
 }

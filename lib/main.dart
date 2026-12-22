@@ -1,12 +1,18 @@
 import 'dart:io';
 
+import 'package:app_links/app_links.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sodium/sodium.dart';
 
 import 'src/app.dart';
 import 'src/data/card_repository.dart';
+import 'src/data/database.dart';
 import 'src/data/file_store.dart';
+import 'src/data/friend_repository.dart';
+import 'src/data/key_store.dart';
+import 'src/state/friends.dart';
 import 'src/state/library.dart';
 import 'src/widgets/photo_source.dart';
 
@@ -21,12 +27,21 @@ Future<void> main() async {
 Future<void> _start() async {
   try {
     final files = await FileStore.open();
-    final library = Library(
-      await CardRepository.open(leftovers: files.leftoverCards),
-      files,
-    );
+    final db = await openMemoryDatabase(leftovers: files.leftoverCards);
+    final library = Library(CardRepository(db), files);
     await library.load();
-    runApp(MemoryApp(library: library));
+    final friends = await Friends.open(
+      await SodiumInit.init(),
+      const SecureKeyStore(),
+      FriendRepository(db),
+    );
+    runApp(
+      MemoryApp(
+        library: library,
+        friends: friends,
+        links: AppLinks().uriLinkStream,
+      ),
+    );
   } on Exception catch (e) {
     debugPrint('start failed: ${e.runtimeType}');
     runApp(StartFailedApp(onRetry: _start));

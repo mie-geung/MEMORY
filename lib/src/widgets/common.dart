@@ -72,6 +72,7 @@ class BarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
+    container: true,
     button: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,

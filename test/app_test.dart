@@ -50,7 +50,9 @@ void main() {
         ),
       );
     });
-    await tester.pumpWidget(MemoryApp(library: library));
+    await tester.pumpWidget(
+      MemoryApp(library: library, friends: library.friends),
+    );
     await tester.pump();
   }
 
@@ -67,12 +69,15 @@ void main() {
   Future<PhotoCard> saved(WidgetTester tester) async =>
       (await tester.runAsync(() => library.open('a')))!;
 
-  testWidgets('사진이 없으면 사진 고르기만 보인다', (tester) async {
+  testWidgets('사진이 없으면 사진 고르기와 아래 메뉴만 보인다', (tester) async {
     tester.platformDispatcher.localesTestValue = [const Locale('en')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(MemoryApp(library: library));
+    await tester.pumpWidget(
+      MemoryApp(library: library, friends: library.friends),
+    );
     expect(find.text('Pick a photo'), findsOneWidget);
-    expect(find.byIcon(Icons.add), findsNothing);
+    expect(find.text('Friends'), findsOneWidget);
+    expect(find.text('Recent'), findsNothing);
   });
 
   testWidgets('그리고, 뒤집어서 쓰고, 완료하면 저장된다', (tester) async {
@@ -285,7 +290,9 @@ void main() {
 
     // 여기서 꺼졌다 켜진 것처럼 앱을 새로 띄운다.
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(MemoryApp(library: library));
+    await tester.pumpWidget(
+      MemoryApp(library: library, friends: library.friends),
+    );
     await tester.pump();
     await tester.tap(find.text('쓰는 중'));
     await settle(tester);
@@ -481,7 +488,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 3;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(MemoryApp(library: library));
+    await tester.pumpWidget(
+      MemoryApp(library: library, friends: library.friends),
+    );
     for (final text in find.byType(Text).evaluate()) {
       final box = tester.getRect(find.byWidget(text.widget));
       expect(box.left, greaterThanOrEqualTo(24));

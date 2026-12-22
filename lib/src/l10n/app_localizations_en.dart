@@ -167,4 +167,203 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cutObjectNone =>
       'Couldn\'t find an object. Try cutting it out by hand.';
+
+  @override
+  String get home => 'Home';
+
+  @override
+  String get friends => 'Friends';
+
+  @override
+  String get next => 'Next';
+
+  @override
+  String get skip => 'Skip';
+
+  @override
+  String get notNow => 'Not now';
+
+  @override
+  String get start => 'Start';
+
+  @override
+  String get nameTitle => 'What’s your name?';
+
+  @override
+  String get nameBody => 'Your friends will see this';
+
+  @override
+  String get nameHint => 'Name';
+
+  @override
+  String get faceTitle => 'Add your face?';
+
+  @override
+  String get faceBody => 'You can do this later';
+
+  @override
+  String get otherPhoto => 'Choose another photo';
+
+  @override
+  String get startSaveFailed =>
+      'Couldn’t get started. Check your storage and try again.';
+
+  @override
+  String get pasteLink => 'Paste an invite link';
+
+  @override
+  String get linkKept => 'Got the invite. Set your name to continue.';
+
+  @override
+  String get linkUnknown => 'That isn’t a MEMORY invite link.';
+
+  @override
+  String get friendsEmptyTitle => 'No friends yet';
+
+  @override
+  String get friendsEmptyBody =>
+      'Show your QR or send a link\nto become friends.';
+
+  @override
+  String get neverSent => 'No photos shared yet';
+
+  @override
+  String get invite => 'Invite';
+
+  @override
+  String get inviteTitle => 'Invite a friend';
+
+  @override
+  String get inviteBody => 'Have your friend scan this QR';
+
+  @override
+  String get inviteLimit => 'Works for one person, for 7 days';
+
+  @override
+  String get inviteAgain =>
+      'The link you sent is for one person. This QR is a new invite.';
+
+  @override
+  String get qrLabel => 'My invite QR';
+
+  @override
+  String get sendLink => 'Send link';
+
+  @override
+  String get scanQr => 'Scan a friend’s QR';
+
+  @override
+  String get scanBody => 'Point at your friend’s QR';
+
+  @override
+  String get rename => 'Change nickname';
+
+  @override
+  String get renameBody => 'Only you can see this.';
+
+  @override
+  String get unfriend => 'Remove friend';
+
+  @override
+  String get block => 'Block';
+
+  @override
+  String get unblock => 'Unblock';
+
+  @override
+  String get accept => 'Become friends';
+
+  @override
+  String get offline => 'No connection. Check your internet and try again.';
+
+  @override
+  String get acceptLater =>
+      'No connection right now.\nYou’ll become friends once you’re online.';
+
+  @override
+  String get tryLater => 'Try again in a moment.';
+
+  @override
+  String get inviteEnded => 'This invite has ended';
+
+  @override
+  String get inviteEndedBody =>
+      'It was already used or is over 7 days old.\nAsk your friend for a new one.';
+
+  @override
+  String get inviteOwn => 'This is your own invite';
+
+  @override
+  String get inviteOwnBody => 'A friend can open it to become friends.';
+
+  @override
+  String get inviteFriends => 'You’re already friends';
+
+  @override
+  String get inviteBlocked => 'This is from someone you blocked';
+
+  @override
+  String get inviteBlockedBody => 'Unblock them to be friends again.';
+
+  @override
+  String get inviteBroken => 'This invite won’t open';
+
+  @override
+  String get inviteBrokenBody =>
+      'The link may be cut off.\nAsk your friend to send it again.';
+
+  @override
+  String get offlineTitle => 'No connection';
+
+  @override
+  String get offlineBody => 'Check your internet and try again.';
+
+  @override
+  String get movedBody => 'Another phone is using this name tag.';
+
+  @override
+  String get tooManyPeople => 'You can have up to 1,000 friends.';
+
+  @override
+  String get keyLostTitle => 'Reconnect with friends';
+
+  @override
+  String get keyLostBody =>
+      'Your photos are still here.\nThis is a new phone, so you’ll need to add friends again.';
+
+  @override
+  String get keyLostStart => 'Start fresh';
+
+  @override
+  String get unfriendAskBody =>
+      'You can’t send each other photos. Photos you already have stay.';
+
+  @override
+  String get blockAskBody =>
+      'You won’t get their photos or invites. They won’t be told.';
+
+  @override
+  String friendAsk(String name) {
+    return 'Become friends\nwith $name?';
+  }
+
+  @override
+  String friendNow(String name) {
+    return 'You and $name are friends now';
+  }
+
+  @override
+  String unfriendAsk(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String blockAsk(String name) {
+    return 'Block $name?';
+  }
+
+  @override
+  String shareText(String link) {
+    return 'Be my friend on MEMORY\n$link';
+  }
 }
