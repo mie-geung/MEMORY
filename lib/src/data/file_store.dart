@@ -61,15 +61,7 @@ class FileStore {
   }
 
   Future<void> _writeJpeg(String name, ui.Image image, int quality) async {
-    final pixels = await image.toByteData();
-    if (pixels == null) throw const FormatException('Unreadable image');
-    final jpeg = await compute(_encodeJpeg, (
-      pixels: pixels.buffer.asUint8List(),
-      width: image.width,
-      height: image.height,
-      quality: quality,
-    ));
-    await _writeSafely(name, jpeg);
+    await _writeSafely(name, await encodeJpeg(image, quality));
   }
 
   /// 다 쓴 뒤에 이름을 붙인다. 도중에 꺼져도 반쪽짜리 파일이 남지 않는다.
@@ -118,6 +110,18 @@ class FileStore {
       }
     }
   }
+}
+
+/// 점의 색만 담은 새 JPEG. 촬영 위치 같은 숨은 정보가 없다.
+Future<Uint8List> encodeJpeg(ui.Image image, int quality) async {
+  final pixels = await image.toByteData();
+  if (pixels == null) throw const FormatException('Unreadable image');
+  return compute(_encodeJpeg, (
+    pixels: pixels.buffer.asUint8List(),
+    width: image.width,
+    height: image.height,
+    quality: quality,
+  ));
 }
 
 Uint8List _encodeJpeg(

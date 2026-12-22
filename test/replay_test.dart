@@ -307,7 +307,9 @@ void main() {
           _card([for (var i = 0; i < 20; i++) _scribble(i, 100)]),
         );
       });
-      await tester.pumpWidget(MemoryApp(library: library));
+      await tester.pumpWidget(
+        MemoryApp(library: library, friends: library.friends),
+      );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
       await settle(tester);
@@ -425,7 +427,9 @@ void main() {
           ]),
         );
       });
-      await tester.pumpWidget(MemoryApp(library: library));
+      await tester.pumpWidget(
+        MemoryApp(library: library, friends: library.friends),
+      );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
       await settle(tester);
@@ -464,7 +468,9 @@ void main() {
               .copyWith(back: [for (var i = 0; i < 9; i++) _scribble(i, 100)]),
         );
       });
-      await tester.pumpWidget(MemoryApp(library: library));
+      await tester.pumpWidget(
+        MemoryApp(library: library, friends: library.friends),
+      );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
       await settle(tester);
@@ -541,7 +547,9 @@ void main() {
             await library.save(_card(const [], id: id));
           }
         });
-        await tester.pumpWidget(MemoryApp(library: library));
+        await tester.pumpWidget(
+          MemoryApp(library: library, friends: library.friends),
+        );
         await settle(tester);
         final strip = tester.getRect(find.byType(FilmStrip));
         final button = tester.getRect(find.byIcon(Icons.add));

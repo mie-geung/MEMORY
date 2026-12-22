@@ -4,7 +4,6 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
-import 'package:memory/src/data/card_repository.dart';
 import 'package:memory/src/data/file_store.dart';
 import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/render/cutout.dart';
@@ -120,13 +119,8 @@ void main() {
   });
 
   test('읽을 수 없는 카드 하나가 목록이나 다른 카드를 막지 않는다', () async {
-    sqfliteFfiInit();
     final path = '${dir.path}/memory.db';
-    final repo = await CardRepository.open(
-      leftovers: () async => const [],
-      factory: databaseFactoryFfiNoIsolate,
-      path: path,
-    );
+    final repo = await emptyRepository(path);
     await repo.save(_card);
     final db = await databaseFactoryFfiNoIsolate.openDatabase(path);
     await db.insert('cards', {..._card.toRow(), 'id': 'b', 'front': '{oops'});

@@ -1,22 +1,122 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
-import 'screens/home_page.dart';
+import 'models/friend.dart';
+import 'net/post_office.dart';
+import 'screens/accept_page.dart';
+import 'screens/main_page.dart';
+import 'screens/start_page.dart';
+import 'state/friends.dart';
 import 'state/library.dart';
 import 'theme/memory_colors.dart';
 import 'widgets/common.dart';
 
 class MemoryApp extends StatelessWidget {
-  const MemoryApp({super.key, required this.library});
+  const MemoryApp({
+    super.key,
+    required this.library,
+    required this.friends,
+    this.links = const Stream.empty(),
+  });
 
   final Library library;
+  final Friends friends;
+
+  /// 앱을 연 링크. 앱이 꺼져 있을 때 누른 것도 첫 값으로 온다.
+  final Stream<Uri> links;
 
   @override
   Widget build(BuildContext context) => LibraryScope(
     library: library,
-    child: const _Shell(home: HomePage()),
+    child: FriendsScope(
+      friends: friends,
+      child: _Shell(home: _Root(links: links)),
+    ),
   );
+}
+
+/// 이름을 정했는지에 따라 첫 화면을 고르고, 초대 링크를 받아 연다.
+class _Root extends StatefulWidget {
+  const _Root({required this.links});
+
+  final Stream<Uri> links;
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> with WidgetsBindingObserver {
+  late final Friends _friends = FriendsScope.read(context);
+  StreamSubscription<Uri>? _links;
+
+  /// 이름을 정하기 전에 받은 초대.
+  InviteLink? _waiting;
+
+  /// 지금 화면에 열려 있는 초대. 같은 링크를 두 번 눌러도 한 번만 연다.
+  String? _open;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _links = widget.links.listen((uri) {
+      final link = InviteLink.find('$uri', _friends.server);
+      if (link != null) {
+        _onLink(link);
+      } else if (mounted) {
+        showMessage(context, AppLocalizations.of(context).linkUnknown);
+      }
+    });
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _links?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _sync();
+  }
+
+  Future<void> _sync() async {
+    if (!_friends.ready) return;
+    try {
+      await _friends.sync();
+    } on PostError catch (e) {
+      debugPrint('sync failed: ${e.code}');
+    }
+  }
+
+  Future<void> _onLink(InviteLink link) async {
+    if (!_friends.ready) return setState(() => _waiting = link);
+    if (_open == link.id) return;
+    _open = link.id;
+    await Navigator.push(context, fadeRoute<void>(AcceptPage(link: link)));
+    if (_open == link.id) _open = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final friends = FriendsScope.of(context);
+    if (friends.keyLost) return const KeyLostPage();
+    if (!friends.ready) {
+      return StartPage(hasLink: _waiting != null, onLink: _onLink);
+    }
+    if (_waiting case final link?) {
+      _waiting = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onLink(link);
+      });
+    }
+    return const MainPage();
+  }
 }
 
 /// 저장된 카드를 읽지 못했을 때.

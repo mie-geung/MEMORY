@@ -403,6 +403,366 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t find an object. Try cutting it out by hand.'**
   String get cutObjectNone;
+
+  /// No description provided for @home.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get home;
+
+  /// No description provided for @friends.
+  ///
+  /// In en, this message translates to:
+  /// **'Friends'**
+  String get friends;
+
+  /// No description provided for @next.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get next;
+
+  /// No description provided for @skip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get skip;
+
+  /// No description provided for @notNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get notNow;
+
+  /// No description provided for @start.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get start;
+
+  /// No description provided for @nameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s your name?'**
+  String get nameTitle;
+
+  /// No description provided for @nameBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your friends will see this'**
+  String get nameBody;
+
+  /// No description provided for @nameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get nameHint;
+
+  /// No description provided for @faceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your face?'**
+  String get faceTitle;
+
+  /// No description provided for @faceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can do this later'**
+  String get faceBody;
+
+  /// No description provided for @otherPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another photo'**
+  String get otherPhoto;
+
+  /// No description provided for @startSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t get started. Check your storage and try again.'**
+  String get startSaveFailed;
+
+  /// No description provided for @pasteLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste an invite link'**
+  String get pasteLink;
+
+  /// No description provided for @linkKept.
+  ///
+  /// In en, this message translates to:
+  /// **'Got the invite. Set your name to continue.'**
+  String get linkKept;
+
+  /// No description provided for @linkUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'That isn’t a MEMORY invite link.'**
+  String get linkUnknown;
+
+  /// No description provided for @friendsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No friends yet'**
+  String get friendsEmptyTitle;
+
+  /// No description provided for @friendsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Show your QR or send a link\nto become friends.'**
+  String get friendsEmptyBody;
+
+  /// No description provided for @neverSent.
+  ///
+  /// In en, this message translates to:
+  /// **'No photos shared yet'**
+  String get neverSent;
+
+  /// No description provided for @invite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite'**
+  String get invite;
+
+  /// No description provided for @inviteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite a friend'**
+  String get inviteTitle;
+
+  /// No description provided for @inviteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Have your friend scan this QR'**
+  String get inviteBody;
+
+  /// No description provided for @inviteLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Works for one person, for 7 days'**
+  String get inviteLimit;
+
+  /// No description provided for @inviteAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'The link you sent is for one person. This QR is a new invite.'**
+  String get inviteAgain;
+
+  /// No description provided for @qrLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'My invite QR'**
+  String get qrLabel;
+
+  /// No description provided for @sendLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Send link'**
+  String get sendLink;
+
+  /// No description provided for @scanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a friend’s QR'**
+  String get scanQr;
+
+  /// No description provided for @scanBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Point at your friend’s QR'**
+  String get scanBody;
+
+  /// No description provided for @rename.
+  ///
+  /// In en, this message translates to:
+  /// **'Change nickname'**
+  String get rename;
+
+  /// No description provided for @renameBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you can see this.'**
+  String get renameBody;
+
+  /// No description provided for @unfriend.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove friend'**
+  String get unfriend;
+
+  /// No description provided for @block.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get block;
+
+  /// No description provided for @unblock.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get unblock;
+
+  /// No description provided for @accept.
+  ///
+  /// In en, this message translates to:
+  /// **'Become friends'**
+  String get accept;
+
+  /// No description provided for @offline.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. Check your internet and try again.'**
+  String get offline;
+
+  /// No description provided for @acceptLater.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection right now.\nYou’ll become friends once you’re online.'**
+  String get acceptLater;
+
+  /// No description provided for @tryLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again in a moment.'**
+  String get tryLater;
+
+  /// No description provided for @inviteEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite has ended'**
+  String get inviteEnded;
+
+  /// No description provided for @inviteEndedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It was already used or is over 7 days old.\nAsk your friend for a new one.'**
+  String get inviteEndedBody;
+
+  /// No description provided for @inviteOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'This is your own invite'**
+  String get inviteOwn;
+
+  /// No description provided for @inviteOwnBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A friend can open it to become friends.'**
+  String get inviteOwnBody;
+
+  /// No description provided for @inviteFriends.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re already friends'**
+  String get inviteFriends;
+
+  /// No description provided for @inviteBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This is from someone you blocked'**
+  String get inviteBlocked;
+
+  /// No description provided for @inviteBlockedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock them to be friends again.'**
+  String get inviteBlockedBody;
+
+  /// No description provided for @inviteBroken.
+  ///
+  /// In en, this message translates to:
+  /// **'This invite won’t open'**
+  String get inviteBroken;
+
+  /// No description provided for @inviteBrokenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The link may be cut off.\nAsk your friend to send it again.'**
+  String get inviteBrokenBody;
+
+  /// No description provided for @offlineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection'**
+  String get offlineTitle;
+
+  /// No description provided for @offlineBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your internet and try again.'**
+  String get offlineBody;
+
+  /// No description provided for @movedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Another phone is using this name tag.'**
+  String get movedBody;
+
+  /// No description provided for @tooManyPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'You can have up to 1,000 friends.'**
+  String get tooManyPeople;
+
+  /// No description provided for @keyLostTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect with friends'**
+  String get keyLostTitle;
+
+  /// No description provided for @keyLostBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your photos are still here.\nThis is a new phone, so you’ll need to add friends again.'**
+  String get keyLostBody;
+
+  /// No description provided for @keyLostStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start fresh'**
+  String get keyLostStart;
+
+  /// No description provided for @unfriendAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can’t send each other photos. Photos you already have stay.'**
+  String get unfriendAskBody;
+
+  /// No description provided for @blockAskBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You won’t get their photos or invites. They won’t be told.'**
+  String get blockAskBody;
+
+  /// No description provided for @friendAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Become friends\nwith {name}?'**
+  String friendAsk(String name);
+
+  /// No description provided for @friendNow.
+  ///
+  /// In en, this message translates to:
+  /// **'You and {name} are friends now'**
+  String friendNow(String name);
+
+  /// No description provided for @unfriendAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String unfriendAsk(String name);
+
+  /// No description provided for @blockAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}?'**
+  String blockAsk(String name);
+
+  /// No description provided for @shareText.
+  ///
+  /// In en, this message translates to:
+  /// **'Be my friend on MEMORY\n{link}'**
+  String shareText(String link);
 }
 
 class _AppLocalizationsDelegate

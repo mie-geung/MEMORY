@@ -25,6 +25,11 @@ jobs:
           flutter-version: 3.47.9 # 사용자 Mac과 같은 버전
           cache: true
       - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+      # 친구 맺기 테스트는 진짜 서버를 만들어 켠 뒤 앱 코드와 이어서 확인한다.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze

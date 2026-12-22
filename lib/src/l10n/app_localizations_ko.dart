@@ -161,4 +161,194 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get cutObjectNone => '물건을 찾지 못했어요. 손가락으로 오려 보세요.';
+
+  @override
+  String get home => '홈';
+
+  @override
+  String get friends => '친구';
+
+  @override
+  String get next => '다음';
+
+  @override
+  String get skip => '건너뛰기';
+
+  @override
+  String get notNow => '나중에';
+
+  @override
+  String get start => '시작하기';
+
+  @override
+  String get nameTitle => '이름을 알려 주세요';
+
+  @override
+  String get nameBody => '친구에게 보이는 이름이에요';
+
+  @override
+  String get nameHint => '이름';
+
+  @override
+  String get faceTitle => '얼굴을 넣을까요?';
+
+  @override
+  String get faceBody => '나중에 넣어도 돼요';
+
+  @override
+  String get otherPhoto => '다른 사진 고르기';
+
+  @override
+  String get startSaveFailed => '시작하지 못했어요. 저장 공간을 확인하고 다시 해 주세요.';
+
+  @override
+  String get pasteLink => '받은 링크 붙여넣기';
+
+  @override
+  String get linkKept => '초대 링크를 넣었어요. 이름을 정하면 이어져요.';
+
+  @override
+  String get linkUnknown => 'MEMORY 초대 링크가 아니에요.';
+
+  @override
+  String get friendsEmptyTitle => '아직 친구가 없어요';
+
+  @override
+  String get friendsEmptyBody => 'QR을 보여 주거나 링크를 보내면\n친구가 돼요.';
+
+  @override
+  String get neverSent => '아직 주고받은 사진이 없어요';
+
+  @override
+  String get invite => '초대';
+
+  @override
+  String get inviteTitle => '친구 초대';
+
+  @override
+  String get inviteBody => '친구가 이 QR을 찍으면 돼요';
+
+  @override
+  String get inviteLimit => '한 사람만, 7일 동안 쓸 수 있어요';
+
+  @override
+  String get inviteAgain => '보낸 링크는 그 사람만 쓰고, 이 QR은 새 초대예요';
+
+  @override
+  String get qrLabel => '내 초대 QR';
+
+  @override
+  String get sendLink => '링크 보내기';
+
+  @override
+  String get scanQr => '친구 QR 찍기';
+
+  @override
+  String get scanBody => '친구의 QR을 비춰 주세요';
+
+  @override
+  String get rename => '이름 바꿔 부르기';
+
+  @override
+  String get renameBody => '나만 보는 이름이에요.';
+
+  @override
+  String get unfriend => '친구 끊기';
+
+  @override
+  String get block => '차단하기';
+
+  @override
+  String get unblock => '차단 풀기';
+
+  @override
+  String get accept => '친구 되기';
+
+  @override
+  String get offline => '연결되지 않아요. 인터넷을 확인하고 다시 해 주세요.';
+
+  @override
+  String get acceptLater => '지금은 연결되지 않아요.\n연결되면 이어서 친구가 될게요.';
+
+  @override
+  String get tryLater => '잠시 뒤 다시 해 주세요.';
+
+  @override
+  String get inviteEnded => '끝난 초대예요';
+
+  @override
+  String get inviteEndedBody => '이미 썼거나 7일이 지났어요.\n친구에게 새 초대를 부탁해 주세요.';
+
+  @override
+  String get inviteOwn => '내가 만든 초대예요';
+
+  @override
+  String get inviteOwnBody => '친구가 열면 친구가 될 수 있어요.';
+
+  @override
+  String get inviteFriends => '이미 친구예요';
+
+  @override
+  String get inviteBlocked => '차단한 사람의 초대예요';
+
+  @override
+  String get inviteBlockedBody => '차단을 풀면 다시 친구가 돼요.';
+
+  @override
+  String get inviteBroken => '열 수 없는 초대예요';
+
+  @override
+  String get inviteBrokenBody => '링크가 잘렸을 수 있어요.\n친구에게 다시 보내 달라고 해 주세요.';
+
+  @override
+  String get offlineTitle => '연결되지 않아요';
+
+  @override
+  String get offlineBody => '인터넷을 확인하고 다시 해 주세요.';
+
+  @override
+  String get movedBody => '다른 휴대폰에서 이 이름표를 쓰고 있어요.';
+
+  @override
+  String get tooManyPeople => '친구는 1,000명까지예요.';
+
+  @override
+  String get keyLostTitle => '친구와 다시 이어야 해요';
+
+  @override
+  String get keyLostBody => '사진은 그대로 있어요.\n휴대폰이 바뀌어서 친구는 새로 맺어야 해요.';
+
+  @override
+  String get keyLostStart => '새로 시작하기';
+
+  @override
+  String get unfriendAskBody => '서로 사진을 보낼 수 없어요. 받은 사진은 남아요.';
+
+  @override
+  String get blockAskBody => '이 사람의 사진과 초대가 오지 않아요. 상대에게는 알리지 않아요.';
+
+  @override
+  String friendAsk(String name) {
+    return '$name님과\n친구가 될까요?';
+  }
+
+  @override
+  String friendNow(String name) {
+    return '$name님과 친구가 됐어요';
+  }
+
+  @override
+  String unfriendAsk(String name) {
+    return '$name님과 친구를 끊을까요?';
+  }
+
+  @override
+  String blockAsk(String name) {
+    return '$name님을 차단할까요?';
+  }
+
+  @override
+  String shareText(String link) {
+    return 'MEMORY에서 친구가 되어 주세요\n$link';
+  }
 }
