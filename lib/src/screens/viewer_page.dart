@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart'
@@ -45,6 +46,9 @@ class ViewerPage extends StatefulWidget {
 
 class _ViewerPageState extends State<ViewerPage> {
   PageController? _pages;
+
+  /// 버튼 줄의 높이.
+  final _tools = ValueNotifier(0.0);
   int? _current;
 
   /// 열었을 때의 차례. 보는 동안 새 사진이 와도 보던 사진이 밀려나지 않는다.
@@ -53,6 +57,7 @@ class _ViewerPageState extends State<ViewerPage> {
   @override
   void dispose() {
     _pages?.dispose();
+    _tools.dispose();
     super.dispose();
   }
 
@@ -71,19 +76,40 @@ class _ViewerPageState extends State<ViewerPage> {
     final cards = [for (final id in ids) ?all[id]];
     final start = cards.indexWhere((c) => c.id == widget.cardId);
     final pages = _pages ??= PageController(initialPage: start < 0 ? 0 : start);
-    return Scaffold(
-      body: PageView.builder(
-        controller: pages,
-        onPageChanged: (i) => setState(() => _current = i),
-        scrollDirection: Axis.vertical,
-        itemCount: cards.length,
-        itemBuilder: (context, i) => _CardPage(
-          key: ValueKey(cards[i].id),
-          info: cards[i],
-          position: '${i + 1} / ${cards.length}',
-          deliveries: library.deliveriesOf(cards[i].id),
-          reactions: library.reactionsOf(cards[i].id),
-          active: i == (_current ?? pages.initialPage),
+    return ValueListenableBuilder(
+      valueListenable: _tools,
+      builder: (context, height, child) {
+        // 아래쪽 안내는 버튼 줄 위에 뜬다.
+        final theme = Theme.of(context);
+        return Theme(
+          data: theme.copyWith(
+            snackBarTheme: theme.snackBarTheme.copyWith(
+              insetPadding: EdgeInsets.fromLTRB(
+                15,
+                5,
+                15,
+                math.min(height, MediaQuery.sizeOf(context).height / 2) + 8,
+              ),
+            ),
+          ),
+          child: child!,
+        );
+      },
+      child: Scaffold(
+        body: PageView.builder(
+          controller: pages,
+          onPageChanged: (i) => setState(() => _current = i),
+          scrollDirection: Axis.vertical,
+          itemCount: cards.length,
+          itemBuilder: (context, i) => _CardPage(
+            key: ValueKey(cards[i].id),
+            info: cards[i],
+            position: '${i + 1} / ${cards.length}',
+            deliveries: library.deliveriesOf(cards[i].id),
+            reactions: library.reactionsOf(cards[i].id),
+            active: i == (_current ?? pages.initialPage),
+            tools: _tools,
+          ),
         ),
       ),
     );
@@ -99,8 +125,10 @@ class _CardPage extends StatefulWidget {
     required this.deliveries,
     required this.reactions,
     required this.active,
+    required this.tools,
   });
 
+  final ValueNotifier<double> tools;
   final CardInfo info;
   final String position;
   final List<Delivery> deliveries;
@@ -170,6 +198,7 @@ class _CardPageState extends State<_CardPage> {
         reactions: _reactions,
         states: {for (final r in widget.reactions) r.id: r.state},
         active: widget.active,
+        tools: widget.tools,
       );
     }
     final l = AppLocalizations.of(context);
@@ -202,7 +231,11 @@ class CardView extends StatefulWidget {
     this.states = const {},
     this.active = true,
     this.guest,
+    this.tools,
   });
+
+  /// 버튼 줄의 높이를 알려 줄 곳.
+  final ValueNotifier<double>? tools;
 
   final PhotoCard card;
   final String position;
@@ -222,6 +255,20 @@ class CardView extends StatefulWidget {
 
 class _CardViewState extends State<CardView> with TickerProviderStateMixin {
   final _assets = CardAssets();
+  final _toolsKey = GlobalKey();
+
+  /// 버튼은 카드와 글씨 크기에 따라 여러 줄이 된다.
+  void _measureTools() {
+    if (widget.tools case final tools? when widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.active) return;
+        if (_toolsKey.currentContext?.size case final size?) {
+          tools.value = size.height;
+        }
+      });
+    }
+  }
+
   int _version = 0;
   bool _loading = false;
 
@@ -484,6 +531,7 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    _measureTools();
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).toString();
     return GestureDetector(
@@ -764,6 +812,7 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
                               ),
                             ),
                           Padding(
+                            key: _toolsKey,
                             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
                             child: Wrap(
                               spacing: 8,

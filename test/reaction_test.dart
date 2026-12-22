@@ -15,6 +15,7 @@ import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/models/reaction.dart';
 import 'package:memory/src/net/post_office.dart';
 import 'package:memory/src/render/card_assets.dart';
+import 'package:memory/src/render/side_painter.dart';
 import 'package:memory/src/state/links.dart';
 
 import 'phones.dart';
@@ -273,7 +274,7 @@ Future<void> main() async {
         await a.db.rawInsert(
           'INSERT INTO reactions '
           'SELECT ?, card_id, peer, mine, ref, at + ?, seen_at, state, '
-          'front, back, pixels FROM reactions LIMIT 1',
+          'front, back, weight FROM reactions LIMIT 1',
           ['x$i', i],
         );
       }
@@ -301,11 +302,12 @@ Future<void> main() async {
       await b.mail.sendReaction(await draw());
       await b.mail.flush();
       await a.mail.sync();
-      for (final p in [a, b]) {
-        expect((await p.db.query('reactions')).single['pixels'], 9000000);
-      }
-      const most = {'pixels': Reaction.mostPixels};
-      await b.db.update('reactions', most);
+      final weight = (await b.db.query('reactions')).single['weight']! as int;
+      expect(weight, inInclusiveRange(9050000, 9080000));
+      expect((await a.db.query('reactions')).single['weight'], weight);
+      await b.db.update('reactions', {
+        'weight': CardPackage.mostWeight - 9000000,
+      });
       final heavy = await draw();
       await expectLater(b.mail.sendReaction(heavy), throwsA(isA<TooBig>()));
       expect(b.library.reactionsOf(got.id).last.isDraft, isTrue);
@@ -315,13 +317,145 @@ Future<void> main() async {
       expect(await a.db.query('reactions'), hasLength(2));
 
       // 규칙을 지키지 않는 앱이 보내도 받지 않는다.
-      await b.db.update('reactions', {'pixels': 0});
-      await a.db.update('reactions', {'pixels': Reaction.mostPixels});
+      await b.db.update('reactions', {'weight': 0});
+      await a.db.update('reactions', {'weight': CardPackage.mostWeight + 1});
       await b.mail.sendReaction(await draw());
       await b.mail.flush();
       await a.mail.sync();
       expect(await a.db.query('reactions'), hasLength(2));
       expect(await a.friends.sync(), isEmpty);
+    });
+
+    test('글이 모두 합해 너무 많으면 보내지도 받지도 않는다', () async {
+      final (a, b) = await _pair();
+      await a.throwTo([b], '원래');
+      await b.mail.sync();
+      final got = b.received.single;
+      List<CardItem> texts(int n) => [
+        for (var i = 0; i < n; i++) _text('가' * 1000, i + 1),
+      ];
+      // 하나만으로도 넘는 것.
+      final huge = await b.draw(got, a, texts(20));
+      await expectLater(b.mail.sendReaction(huge), throwsA(isA<TooBig>()));
+      await b.library.deleteReaction(huge.id);
+      // 작은 것이 쌓여 넘는 것.
+      await b.mail.sendReaction(await b.draw(got, a, texts(10)));
+      final more = await b.draw(got, a, texts(10));
+      await expectLater(b.mail.sendReaction(more), throwsA(isA<TooBig>()));
+      await b.library.deleteReaction(more.id);
+      await b.mail.flush();
+      await a.mail.sync();
+      expect(await a.db.query('reactions'), hasLength(1));
+      // 규칙을 지키지 않는 앱이 보내도 받는 쪽은 한도의 두 배를 넘지 않는다.
+      for (var i = 0; i < 3; i++) {
+        await b.db.update('reactions', {'weight': 0});
+        await b.mail.sendReaction(await b.draw(got, a, texts(18)));
+        await b.mail.flush();
+        await a.mail.sync();
+      }
+      expect(await a.db.query('reactions'), hasLength(2));
+      expect(await a.friends.sync(), isEmpty);
+    });
+
+    test('가득 찬 반응을 열고 그리는 데 오래 걸리지 않는다', () async {
+      final now = DateTime.now();
+      final card = PhotoCard(
+        id: '1',
+        photo: 'photo_1.jpg',
+        createdAt: now,
+        updatedAt: now,
+      );
+      // 받는 쪽이 받아들일 수 있는 가장 무거운 것은 한도의 두 배다.
+      final texts = <String, List<Object>>{
+        '긴 글': [for (var i = 0; i < 36; i++) '가나다라마바사 ' * 125],
+        '줄이 많은 글': [for (var i = 0; i < 36; i++) '가\n' * 500],
+        '짧은 글': [for (var i = 0; i < 3400; i++) '가'],
+        '점이 많은 획': [
+          for (var i = 0; i < 48; i++)
+            (
+              1.0,
+              [
+                for (var n = 0; n < 9000; n++)
+                  StrokePoint(
+                    Offset(n % 400 + .125, n * 3 % 500 + .125),
+                    n * 8,
+                  ),
+              ],
+            ),
+        ],
+        '굵은 획': [
+          for (var i = 0; i < 30; i++)
+            (
+              100.0,
+              [
+                for (var n = 0; n < 450; n++)
+                  StrokePoint(Offset(n * 37 % 400, n * 53 % 500), n * 8),
+              ],
+            ),
+        ],
+      };
+      for (final MapEntry(key: name, value: all) in texts.entries) {
+        final drawn = <DrawnReaction>[
+          for (var n = 0; n < Reaction.most; n++)
+            (
+              info: Reaction(
+                id: '$n',
+                cardId: '1',
+                peer: 'p',
+                mine: false,
+                ref: 'r',
+                at: now,
+              ),
+              drawing: card.copyWith(
+                front: [
+                  for (final (i, text) in all.indexed)
+                    if (i % Reaction.most == n)
+                      switch (text) {
+                        final String text => _text(text, i + 1),
+                        (final double width, final List<StrokePoint> points) =>
+                          StrokeItem(
+                            i + 1,
+                            points: points,
+                            color: const Color(0x80FF0000),
+                            width: width,
+                          ),
+                        _ => throw text,
+                      },
+                ],
+              ),
+            ),
+        ];
+        var weight = 0;
+        for (final r in drawn) {
+          weight += await CardPackage.weightOf(r.drawing, (_) async => null);
+        }
+        expect(
+          weight,
+          inInclusiveRange(
+            CardPackage.mostWeight * 1.7,
+            CardPackage.mostWeight * 2,
+          ),
+          reason: name,
+        );
+        final assets = CardAssets();
+        final memory = ProcessInfo.currentRss;
+        final watch = Stopwatch()..start();
+        final image = snapshotSide(
+          stackAt(card, drawn, Reaction.most - 1),
+          CardSide.front,
+          assets,
+          3,
+        );
+        await image.toByteData();
+        watch.stop();
+        final grown = (ProcessInfo.currentRss - memory) >> 20;
+        printOnFailure('$name: ${watch.elapsedMilliseconds}ms, ${grown}MB');
+        // 느린 컴퓨터에서도 지날 만큼 넉넉하다. 막기 전에는 11초와 5GB였다.
+        expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+        expect(grown, lessThan(600), reason: name);
+        image.dispose();
+        assets.dispose();
+      }
     });
 
     test('무거운 반응이 50개 쌓여도 펼친 그림은 정해 둔 크기를 넘지 않는다', () async {

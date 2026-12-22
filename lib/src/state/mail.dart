@@ -142,15 +142,15 @@ class Mail extends ChangeNotifier {
     at: null,
   );
 
-  /// 그려서 적어 둔 반응을 던진다. 나머지는 [send]와 같다. 그 친구와 이 카드에 붙인
-  /// 사진이 모두 합해 너무 많아도 [TooBig].
+  /// 그려서 적어 둔 반응을 던진다. 나머지는 [send]와 같다. 그 친구와 이 카드에
+  /// 쌓인 것이 모두 합해 너무 많아도 [TooBig].
   Future<String> sendReaction(
     Reaction reaction, {
     Duration after = Duration.zero,
   }) async {
     final drawing = (await _repository.reaction(reaction.id))?.drawing;
     if (drawing == null) throw const FormatException('Card is gone');
-    final pixels = await CardPackage.pixelsOf(
+    final weight = await CardPackage.weightOf(
       drawing,
       _library.files.readIfExists,
     );
@@ -158,7 +158,7 @@ class Mail extends ChangeNotifier {
       reaction.cardId,
       reaction.peer,
     );
-    if (pixels > 0 && before.pixels + pixels > Reaction.mostPixels) {
+    if (before.weight + weight > CardPackage.mostWeight) {
       throw const TooBig();
     }
     final key = await _pack(reaction.cardId, reaction.id);
@@ -175,7 +175,7 @@ class Mail extends ChangeNotifier {
       reaction.cardId,
       key,
       after,
-      (o) => _repository.addReaction(o, at, pixels),
+      (o) => _repository.addReaction(o, at, weight),
     );
   }
 
@@ -537,7 +537,7 @@ class Mail extends ChangeNotifier {
       final before = await _repository.reactionTotals(reacted.id, from.uid);
       // 서로 동시에 던졌을 수 있어 하나만큼은 더 받는다.
       if (before.count >= Reaction.most ||
-          before.pixels > Reaction.mostPixels) {
+          before.weight > CardPackage.mostWeight) {
         throw const FormatException('Too many reactions');
       }
     }
@@ -561,6 +561,7 @@ class Mail extends ChangeNotifier {
       );
       final PhotoCard card;
       final Map<String, Uint8List> files;
+      final int weight;
       try {
         (:card, :files) = await CardPackage.unpack(
           package,
@@ -573,6 +574,12 @@ class Mail extends ChangeNotifier {
               : FileStore.reactionName(id, part, n),
           withPhoto: reacted == null,
         );
+        weight = reacted == null
+            ? 0
+            : await CardPackage.weightOf(card, (name) async => files[name]);
+        if (weight > CardPackage.mostWeight) {
+          throw const FormatException('Too heavy');
+        }
       } on NewerEnvelope {
         // 다 받아 봐야 알 수 있어서, 켤 때마다 다시 받지 않게 적어 둔다.
         await _repository.addNewer(from.uid, mid, CardPackage.formatVersion);
@@ -596,11 +603,7 @@ class Mail extends ChangeNotifier {
         ref: ref,
         at: thrown.isAfter(latest) ? latest : thrown,
       );
-      await _repository.receiveReaction(
-        reaction,
-        card,
-        await CardPackage.pixelsOf(card, (name) async => files[name]),
-      );
+      await _repository.receiveReaction(reaction, card, weight);
       await _library.refreshDeliveries();
       return (card: reacted, reaction: reaction);
     }

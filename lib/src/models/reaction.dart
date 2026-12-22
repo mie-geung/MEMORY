@@ -19,10 +19,6 @@ class Reaction {
   /// 다른 친구의 반응은 넣지 않는다.
   static const most = 50;
 
-  /// 그 반응들에 붙인 그림의 점을 모두 합한 수. 쌓인 것을 여는 데 너무 오래 걸리지
-  /// 않게 한다.
-  static const mostPixels = 100000000;
-
   /// 보낼 때의 mid와 같다.
   final String id;
   final String cardId;

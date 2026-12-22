@@ -1016,12 +1016,8 @@ void main() {
       await shows(tester, find.textContaining('7일 동안 열려요'));
       expect(find.text('꾸미기'), findsNothing, reason: '이미 보낸 사진이다');
 
-      // 알림이 버튼을 가린다.
-      for (var i = 0; i < 5; i++) {
-        await skip(tester, 5);
-        await settle(tester);
-      }
-      await closes(tester, find.byType(SnackBar));
+      // 안내가 떠 있어도 버튼을 가리지 않는다.
+      expect(find.byType(SnackBar), findsOneWidget);
       await tap(tester, '링크 끝내기');
       await shows(tester, find.text('링크를 끝낼까요?'));
       await tap(tester, '링크 끝내기');

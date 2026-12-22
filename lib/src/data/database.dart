@@ -159,6 +159,7 @@ const _upgrades = [
     // 받은 카드를 보낸 사람과 함께 부르는 번호. 반응이 어느 카드의 것인지 알린다.
     'ALTER TABLE cards ADD COLUMN mid TEXT',
     // at이 비면 아직 그리는 중이다. peer는 주고받는 친구, mine은 내가 그린 것.
+    // weight는 여는 데 드는 힘. CardPackage.weightOf를 본다.
     '''
     CREATE TABLE reactions (
       id      TEXT    PRIMARY KEY NOT NULL,
@@ -171,7 +172,7 @@ const _upgrades = [
       state   TEXT    CHECK (state IN ('waiting', 'sent', 'failed')),
       front   TEXT    NOT NULL,
       back    TEXT    NOT NULL,
-      pixels  INTEGER NOT NULL DEFAULT 0
+      weight  INTEGER NOT NULL DEFAULT 0
     )
     ''',
     'CREATE INDEX reactions_card ON reactions (card_id)',

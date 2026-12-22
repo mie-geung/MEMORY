@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageDescriptor, ImmutableBuffer, Offset;
 
@@ -31,6 +32,10 @@ abstract final class CardPackage {
   static const _maxPoints = 20000;
   static const _maxLetters = 1000;
 
+  /// 여는 데 드는 힘을 그림의 점으로 바꿔 센 [weightOf]의 한도. 쌓인 반응을 모두
+  /// 합해서도 이만큼이다.
+  static const mostWeight = 100000000;
+
   static const _chunk = 64 * 1024;
 
   /// [read]는 파일 이름으로 내용을 읽는다. 없는 오린 사진은 빼고 보낸다.
@@ -39,7 +44,7 @@ abstract final class CardPackage {
     Future<Uint8List?> Function(String file) read, {
     bool withPhoto = true,
   }) async {
-    _checkItems(card.front, card.back);
+    _checkItems(card);
     final files = <Uint8List>[];
     if (withPhoto) {
       files.add(
@@ -160,23 +165,21 @@ abstract final class CardPackage {
 
     final (front, frontMeta) = side(json['front']);
     final (back, backMeta) = side(json['back']);
-    _checkItems(front, back, broken: const FormatException('Too much'));
-    return (
-      card: PhotoCard(
-        id: id,
-        photo: nameOf(0),
-        createdAt: at,
-        updatedAt: at,
-        isDraft: false,
-        from: from,
-        mid: mid,
-        front: front,
-        back: back,
-        frontMeta: frontMeta,
-        backMeta: backMeta,
-      ),
-      files: used,
+    final card = PhotoCard(
+      id: id,
+      photo: nameOf(0),
+      createdAt: at,
+      updatedAt: at,
+      isDraft: false,
+      from: from,
+      mid: mid,
+      front: front,
+      back: back,
+      frontMeta: frontMeta,
+      backMeta: backMeta,
     );
+    _checkItems(card, broken: const FormatException('Too much'));
+    return (card: card, files: used);
   }
 
   /// 새 무작위 열쇠로 잠근다. 열쇠를 먼저 정해야 하면 [key]로 준다.
@@ -254,11 +257,7 @@ abstract final class CardPackage {
     }
   }
 
-  static void _checkItems(
-    List<CardItem> front,
-    List<CardItem> back, {
-    Exception broken = const TooBig(),
-  }) {
+  static void _checkItems(PhotoCard card, {Exception broken = const TooBig()}) {
     var points = 0;
     bool near(Offset o) => o.dx.abs() <= 10000 && o.dy.abs() <= 10000;
     bool placed(PlacedItem i) =>
@@ -266,7 +265,7 @@ abstract final class CardPackage {
         i.scale > 0 &&
         i.scale <= 20 &&
         i.rotation.abs() <= 10000;
-    for (final items in [front, back]) {
+    for (final items in [card.front, card.back]) {
       if (items.length > _maxItems) throw broken;
       for (final item in items) {
         final fine = switch (item) {
@@ -290,24 +289,59 @@ abstract final class CardPackage {
         if (!fine) throw broken;
       }
     }
+    if (_drawnWeight(card) > mostWeight) throw broken;
   }
 
-  /// 반응에 붙인 그림의 점을 모두 합한 수. 읽을 수 없는 것은 세지 않는다.
-  static Future<int> pixelsOf(
+  /// 붙인 그림의 점을 뺀 나머지. 물건 2,000개, 글자 2만 자, 기록(JSON) 400만 자, 카드를
+  /// 300번 덮는 넓이 가운데 하나만으로도 한도가 찬다. 획의 점과 이 버전이 모르는 것은
+  /// 기록의 길이로 센다.
+  static int _drawnWeight(PhotoCard card) {
+    int length(Object? json) => jsonEncode(json).length * 25;
+    var weight = length(card.frontMeta) + length(card.backMeta);
+    for (final item in [...card.front, ...card.back]) {
+      weight += 50000 + length(item.toJson()) + _areaOf(item);
+      if (item is TextItem) weight += item.text.length * 5000;
+      // 파일 이름은 휴대폰마다 다르다.
+      if (item is StickerItem) weight -= item.file.length * 25;
+    }
+    return weight;
+  }
+
+  /// 그릴 때 칠하는 넓이. 카드는 393×852다. 카드 밖은 그리지 않는다.
+  static int _areaOf(CardItem item) {
+    double placed(PlacedItem item, double area) => math.min(
+      area * item.scale * item.scale,
+      canvasSize.width * canvasSize.height,
+    );
+    return switch (item) {
+      // 겹쳐 그어도 그때마다 칠한다.
+      StrokeItem(:final points, :final width) => [
+        for (var i = 1; i < points.length; i++)
+          (points[i].offset - points[i - 1].offset).distance * width,
+      ].fold(0.0, (all, area) => all + area),
+      TextItem() => placed(item, item.text.length * 32 * 42),
+      StickerItem(:final size) => placed(item, size.width * size.height),
+      UnknownItem() => 0,
+    }.round();
+  }
+
+  /// 반응 하나를 여는 데 드는 힘. 그림의 점 하나를 1로 센다. 두 휴대폰이 똑같이
+  /// 셀 수 있게 내용만 본다. 읽을 수 없는 그림은 세지 않는다.
+  static Future<int> weightOf(
     PhotoCard drawing,
     Future<Uint8List?> Function(String file) read,
   ) async {
-    var pixels = 0;
+    var weight = _drawnWeight(drawing);
     for (final name in {
       for (final item in [...drawing.front, ...drawing.back])
         if (item is StickerItem) item.file,
     }) {
       if (await read(name) case final bytes?) {
         final (w, h) = imageSize(bytes);
-        pixels += w * h;
+        weight += w * h;
       }
     }
-    return pixels;
+    return weight;
   }
 
   static Future<void> _checkImages(
