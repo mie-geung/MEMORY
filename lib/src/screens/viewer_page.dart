@@ -178,9 +178,13 @@ class _CardViewState extends State<_CardView>
     );
   }
 
+  /// 마지막으로 멈춘(또는 멈추러 가는) 면. 면이 바뀔 때만 진동한다.
+  double _settled = 0;
+
   Future<void> _settle(double target) async {
     _prepare();
-    HapticFeedback.selectionClick();
+    if (target != _settled) HapticFeedback.selectionClick();
+    _settled = target;
     await _turn.animateTo(
       target,
       duration: const Duration(milliseconds: 420),
@@ -220,7 +224,6 @@ class _CardViewState extends State<_CardView>
       onHorizontalDragUpdate: (d) =>
           _turn.value -= d.primaryDelta! / (context.size!.width * 0.9),
       onHorizontalDragEnd: _dragEnd,
-      onHorizontalDragCancel: () => _settle(_turn.value.roundToDouble()),
       child: AnimatedBuilder(
         animation: _turn,
         builder: (context, _) {

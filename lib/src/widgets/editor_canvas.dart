@@ -197,6 +197,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
     _startHold(p);
   }
 
+  /// 처음 누른 자리에 가만히 있으면 색 고리를 띄운다.
   void _startHold(Offset p) {
     _hold?.cancel();
     _holdAt = p;
@@ -290,7 +291,8 @@ class _EditorCanvasState extends State<EditorCanvas> {
         color: stroke.color,
         width: stroke.width,
       );
-      if ((p - _holdAt).distance > _slop) _startHold(p);
+      // 선이 시작됐으면 도중에 멈칫해도 고리를 띄우지 않는다.
+      if ((p - _holdAt).distance > _slop) _hold?.cancel();
       return;
     }
 

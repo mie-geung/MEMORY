@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memory/src/app.dart';
 import 'package:memory/src/models/photo_card.dart';
@@ -125,6 +126,59 @@ void main() {
     await settle(tester);
     final stroke = (await saved(tester)).front.single as StrokeItem;
     expect(stroke.color, const Color(0xFFFF383C));
+  });
+
+  testWidgets('선을 긋다 멈칫해도 고리가 열리지 않고 한 선으로 이어진다', (tester) async {
+    await start(tester);
+    await tester.tap(find.text('쓰는 중'));
+    await settle(tester);
+    final pen = await tester.startGesture(const Offset(80, 300));
+    await pen.moveTo(const Offset(120, 300));
+    await tester.pump(const Duration(milliseconds: 900));
+    await pen.moveTo(const Offset(200, 360));
+    await tester.pump(const Duration(milliseconds: 900));
+    await pen.moveTo(const Offset(260, 420));
+    await pen.up();
+    await settle(tester);
+    final stroke = (await saved(tester)).front.single as StrokeItem;
+    expect(stroke.points, hasLength(4));
+    expect(stroke.color, MemoryColors.card);
+  });
+
+  testWidgets('크게 보기의 빈 곳을 누르거나 덜 넘기면 진동하지 않고, 면이 바뀌면 한 번 한다', (tester) async {
+    await start(tester, draft: false);
+    await tester.tapAt(const Offset(200, 420));
+    await settle(tester);
+    var haptics = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tapAt(const Offset(200, 420));
+    await settle(tester);
+    await tester.timedDragFrom(
+      const Offset(200, 500),
+      const Offset(0, -60),
+      const Duration(milliseconds: 300),
+    );
+    await settle(tester);
+    expect(haptics, 0);
+    await tester.timedDragFrom(
+      const Offset(200, 420),
+      const Offset(-60, 0),
+      const Duration(seconds: 1),
+    );
+    await settle(tester);
+    expect(find.text('뒷면'), findsOneWidget);
+    expect(haptics, 0);
+    await tester.tap(find.text('뒷면'));
+    await settle(tester);
+    expect(find.text('앞면'), findsOneWidget);
+    expect(haptics, 1);
   });
 
   /// [at]을 길게 눌러 고리를 띄우고 [path]를 따라 민 뒤, 그은 선을 돌려준다.
