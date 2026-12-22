@@ -24,12 +24,13 @@ jobs:
           channel: stable
           flutter-version: 3.47.9 # 사용자 Mac과 같은 버전
           cache: true
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
 
-  # iPhone 빌드는 맥에서 확인한다(비공개 저장소의 맥 기계는 무료 시간이 빨리 준다).
+  # iPhone 빌드와 화면은 맥에서 확인한다.
   android-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30

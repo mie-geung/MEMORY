@@ -6,7 +6,7 @@ abstract final class MemoryColors {
   static const card = Color(0xFFFFFFFF);
 
   /// 사진 뒷면 종이.
-  static const paper = Color(0xFFF7F5EF);
+  static const paper = Color(0xFFF7F5F0);
   static const ink = Color(0xFF111111);
   static const secondary = Color(0xFF8A8A8E);
   static const line = Color(0xFFE2E0DB);
@@ -21,8 +21,8 @@ abstract final class MemoryColors {
     secondary,
     Color(0xFFFF383C),
     Color(0xFFF2994A),
-    Color(0xFF27AE4C),
+    Color(0xFF2BA84A),
     Color(0xFF2F6FE4),
-    Color(0xFF9B6BEE),
+    Color(0xFF9B6CF0),
   ];
 }

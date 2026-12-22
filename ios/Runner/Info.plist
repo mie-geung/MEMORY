@@ -32,9 +32,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>사진을 바로 찍어 꾸밀 때 써요. / To take a photo to decorate.</string>
+	<string>To take a photo to decorate.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>꾸밀 사진을 고를 때 써요. / To pick a photo to decorate.</string>
+	<string>To pick a photo to decorate.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -62,6 +62,8 @@
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
 	<string>Main</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>UIRequiresFullScreen</key>
 	<true/>
 	<key>UISupportedInterfaceOrientations</key>
