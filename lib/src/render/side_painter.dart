@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 import '../models/photo_card.dart';
 import '../theme/memory_colors.dart';
@@ -92,18 +92,59 @@ Path strokePath(List<StrokePoint> points) {
 
 final _pathCache = Expando<Path>();
 
-void paintStroke(Canvas canvas, StrokeItem s) => canvas.drawPath(
-  _pathCache[s] ??= strokePath(s.points),
-  Paint()
-    ..color = s.color
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = s.width
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round,
-);
+/// [progress]가 1보다 작으면 그만큼의 점까지만 그린다.
+void paintStroke(Canvas canvas, StrokeItem s, [double progress = 1]) =>
+    canvas.drawPath(
+      progress < 1
+          ? strokePath(_firstPoints(s.points, progress))
+          : _pathCache[s] ??= strokePath(s.points),
+      Paint()
+        ..color = s.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s.width
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
 
-void _paintItem(Canvas canvas, CardItem item, CardAssets assets) {
-  if (item is StrokeItem) return paintStroke(canvas, item);
+/// 앞쪽 점들. 마지막 점은 다음 점 쪽으로 조금씩 옮겨 끊기지 않게 한다.
+List<StrokePoint> _firstPoints(List<StrokePoint> points, double progress) {
+  if (points.length < 2) return points;
+  final at = progress * (points.length - 1);
+  final n = at.floor();
+  if (n >= points.length - 1) return points;
+  return [
+    ...points.take(n + 1),
+    StrokePoint(
+      Offset.lerp(points[n].offset, points[n + 1].offset, at - n)!,
+      points[n].ms,
+    ),
+  ];
+}
+
+/// 글자의 앞쪽만 보이게 자른다. 줄바꿈과 자리는 다 쓴 모습 그대로다.
+void _clipText(Canvas canvas, TextItem item, Offset origin, double progress) {
+  final letters = item.text.characters;
+  final shown = letters.take((letters.length * progress).ceil()).string.length;
+  final path = Path();
+  final boxes = textPainterFor(item).getBoxesForSelection(
+    TextSelection(baseOffset: 0, extentOffset: shown),
+    boxHeightStyle: ui.BoxHeightStyle.max,
+  );
+  for (final box in boxes) {
+    path.addRect(box.toRect().shift(origin));
+  }
+  canvas.clipPath(path);
+}
+
+/// [progress]는 다시 그려지는 동안 나온 정도(0~1).
+void _paintItem(
+  Canvas canvas,
+  CardItem item,
+  CardAssets assets, [
+  double progress = 1,
+]) {
+  if (progress <= 0) return;
+  if (item is StrokeItem) return paintStroke(canvas, item, progress);
   if (item is! PlacedItem) return;
   canvas
     ..save()
@@ -114,15 +155,21 @@ void _paintItem(Canvas canvas, CardItem item, CardAssets assets) {
   final origin = Offset(-size.width / 2, -size.height / 2);
   switch (item) {
     case TextItem():
+      if (progress < 1) _clipText(canvas, item, origin, progress);
       textPainterFor(item).paint(canvas, origin);
     case StickerItem():
       final image = assets[item.file];
       if (image != null) {
+        // 살짝 큰 모습에서 제 크기로 내려앉는다.
+        final settled = Curves.easeOutCubic.transform(progress);
+        if (progress < 1) canvas.scale(1.14 - 0.14 * settled);
         canvas.drawImageRect(
           image,
           Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
           origin & size,
-          Paint()..filterQuality = FilterQuality.medium,
+          Paint()
+            ..color = Color.fromRGBO(0, 0, 0, settled)
+            ..filterQuality = FilterQuality.medium,
         );
       }
   }
@@ -131,12 +178,14 @@ void _paintItem(Canvas canvas, CardItem item, CardAssets assets) {
 
 /// 카드 한 면을 [canvasSize] 좌표로 그린다.
 /// [focusId]를 주면 그것만 또렷하게 두고 나머지는 흐리게 한다.
+/// [progressOf]는 다시 그려지는 동안 몇 번째 것이 얼마나 나왔는지 알려 준다.
 void paintSide(
   Canvas canvas,
   PhotoCard card,
   CardSide side,
   CardAssets assets, {
   int? focusId,
+  double Function(int index)? progressOf,
 }) {
   final bounds = Offset.zero & canvasSize;
   canvas
@@ -160,8 +209,8 @@ void paintSide(
   }
   final items = card.items(side);
   if (focusId == null) {
-    for (final item in items) {
-      _paintItem(canvas, item, assets);
+    for (var i = 0; i < items.length; i++) {
+      _paintItem(canvas, items[i], assets, progressOf?.call(i) ?? 1);
     }
   } else {
     canvas.saveLayer(bounds, Paint()..color = const Color(0x59000000));

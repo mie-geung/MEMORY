@@ -45,7 +45,7 @@ Future<String?> pickPhoto(BuildContext context) async {
   } on PlatformException catch (e) {
     if (!context.mounted) return null;
     if (e.code == 'camera_access_denied' || e.code == 'photo_access_denied') {
-      _askSettings(context, l);
+      showSettingsMessage(context, l.cameraDenied);
     } else {
       showMessage(context, l.photoFailed);
     }
@@ -53,16 +53,17 @@ Future<String?> pickPhoto(BuildContext context) async {
   }
 }
 
-void _askSettings(BuildContext context, AppLocalizations l) =>
+/// 권한이 꺼져 있을 때의 안내. iPhone에서는 설정으로 바로 갈 수 있다.
+void showSettingsMessage(BuildContext context, String text) =>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(l.cameraDenied),
+          content: Text(text),
           persist: false,
           action: defaultTargetPlatform == TargetPlatform.iOS
               ? SnackBarAction(
-                  label: l.openSettings,
+                  label: AppLocalizations.of(context).openSettings,
                   onPressed: () => launchUrl(Uri.parse('app-settings:')),
                 )
               : null,

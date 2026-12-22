@@ -123,6 +123,7 @@ void main() {
     sqfliteFfiInit();
     final path = '${dir.path}/memory.db';
     final repo = await CardRepository.open(
+      leftovers: () async => const [],
       factory: databaseFactoryFfiNoIsolate,
       path: path,
     );

@@ -137,17 +137,17 @@ class _EditorPageState extends State<EditorPage>
       context: context,
       builder: (context) => CupertinoAlertDialog(
         title: Text(l.leaveTitle),
-        content: Text(l.saveFailed),
+        content: Text(l.leaveBody),
         actions: [
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l.keepEditing),
-          ),
           CupertinoDialogAction(
             isDestructiveAction: true,
             onPressed: () => Navigator.pop(context, true),
             child: Text(l.leave),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.keepEditing),
           ),
         ],
       ),

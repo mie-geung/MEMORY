@@ -1,2 +1,3 @@
 "NSCameraUsageDescription" = "사진을 바로 찍어 꾸밀 때 써요.";
 "NSPhotoLibraryUsageDescription" = "꾸밀 사진을 고를 때 써요.";
+"NSPhotoLibraryAddUsageDescription" = "꾸민 사진을 사진첩에 저장할 때 써요.";

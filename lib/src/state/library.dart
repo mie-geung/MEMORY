@@ -54,12 +54,16 @@ class Library extends ChangeNotifier {
 
   Future<void> save(PhotoCard card) async {
     await _repository.save(card);
+    _put(card.info);
+  }
+
+  void _put(CardInfo card) {
     final i = _cards.indexWhere((c) => c.id == card.id);
     _cards = [..._cards];
     if (i >= 0) {
-      _cards[i] = card.info;
+      _cards[i] = card;
     } else {
-      _cards.add(card.info);
+      _cards.add(card);
       _cards.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     }
     notifyListeners();
@@ -79,14 +83,19 @@ class Library extends ChangeNotifier {
     }
   }
 
-  /// 되돌리기는 같은 카드를 다시 [save]하면 된다(사진 파일은 바로 지우지 않는다).
-  Future<void> delete(CardInfo card) async {
-    await _repository.delete(card.id);
+  /// 되돌리는 함수를 준다. 사진 파일은 다음에 앱을 켤 때 지우므로 그때까지 돌아온다.
+  Future<Future<void> Function()> delete(CardInfo card) async {
+    final deleted = await _repository.delete(card.id);
     _cards = [
       for (final c in _cards)
         if (c.id != card.id) c,
     ];
     notifyListeners();
+    return () async {
+      if (deleted == null) return;
+      await _repository.restore(deleted);
+      _put(card);
+    };
   }
 
   Future<Cutout> addCutout(Uint8List png, Size size) async {

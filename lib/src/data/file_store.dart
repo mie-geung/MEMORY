@@ -85,6 +85,23 @@ class FileStore {
     return name;
   }
 
+  /// 기록 파일이 깨져 운영체제가 지웠을 때, 남은 사진으로 만든 카드들.
+  /// 꾸민 내용은 없지만 사진은 정리되지 않고 남는다.
+  Future<List<PhotoCard>> leftoverCards() async => [
+    await for (final entry in root.list())
+      if (RegExp(r'^photo_(\d{16})\.jpg$').firstMatch(p.basename(entry.path))
+          case final match?)
+        // id는 만든 시각이다.
+        if (DateTime.fromMicrosecondsSinceEpoch(int.parse(match[1]!))
+            case final made)
+          PhotoCard(
+            id: match[1]!,
+            photo: match[0]!,
+            createdAt: made,
+            updatedAt: made,
+          ),
+  ];
+
   /// 어떤 카드도 쓰지 않는 사진과 미리보기를 지운다. 앱을 켤 때만 부른다.
   Future<void> removeUnused(List<CardInfo> cards) async {
     final used = {

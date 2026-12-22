@@ -14,8 +14,11 @@ class CardRepository {
   /// 표를 바꾸면 1 올리고 onUpgrade를 적는다(사용자 기록이 지워지지 않게).
   static const schemaVersion = 1;
 
-  /// [factory]와 [path]는 테스트에서 PC용 SQLite를 넘길 때 쓴다.
+  /// 기록 파일이 없어서 새로 만들 때는 [leftovers]의 카드를 함께 넣는다.
+  /// 표 만들기와 한 묶음이라, 도중에 꺼지거나 오류가 나면 새 파일도 없던 일이
+  /// 되고 다음에 처음부터 다시 한다. [factory]와 [path]는 테스트에서 쓴다.
   static Future<CardRepository> open({
+    required Future<List<PhotoCard>> Function() leftovers,
     DatabaseFactory? factory,
     String? path,
   }) async {
@@ -44,6 +47,9 @@ class CardRepository {
               added_at INTEGER NOT NULL
             )
           ''');
+          for (final card in await leftovers()) {
+            await db.insert('cards', card.toRow());
+          }
         },
       ),
     );
@@ -76,8 +82,20 @@ class CardRepository {
     conflictAlgorithm: ConflictAlgorithm.replace,
   );
 
-  Future<void> delete(String id) =>
-      _db.delete('cards', where: 'id = ?', whereArgs: [id]);
+  /// 지우고, 되돌릴 때 쓸 기록을 돌려준다. 읽을 수 없는 카드도 그대로 돌아오게
+  /// 풀어 보지 않은 원래 값을 준다. 이미 없으면 null.
+  Future<Map<String, Object?>?> delete(String id) =>
+      _db.transaction((txn) async {
+        final rows = await txn.query('cards', where: 'id = ?', whereArgs: [id]);
+        await txn.delete('cards', where: 'id = ?', whereArgs: [id]);
+        return rows.isEmpty ? null : rows.single;
+      });
+
+  Future<void> restore(Map<String, Object?> deleted) => _db.insert(
+    'cards',
+    deleted,
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
 
   Future<List<Cutout>> cutouts() async => [
     for (final r in await _db.query('cutouts', orderBy: 'added_at DESC'))
