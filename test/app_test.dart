@@ -15,4 +15,18 @@ void main() {
     await tester.pump();
     expect(find.text('Write on the back of a photo'), findsOneWidget);
   });
+
+  testWidgets('글자를 크게 키워도 화면 끝에 붙지 않는다', (tester) async {
+    tester.view
+      ..physicalSize = const Size(375, 667)
+      ..devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(const MemoryApp());
+    final box = tester.getRect(find.byType(Text));
+    expect(box.left, greaterThanOrEqualTo(24));
+    expect(box.right, lessThanOrEqualTo(375 - 24));
+    expect(tester.takeException(), isNull);
+  });
 }

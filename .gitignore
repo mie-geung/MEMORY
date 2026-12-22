@@ -55,3 +55,9 @@ key.properties
 *.p8
 *.p12
 *.mobileprovision
+*.pem
+google-services.json
+GoogleService-Info.plist
+*.db
+*.db-wal
+*.db-shm

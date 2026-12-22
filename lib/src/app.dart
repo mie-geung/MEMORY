@@ -36,10 +36,13 @@ class _StartPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Center(
-      child: Text(
-        AppLocalizations.of(context).emptyTitle,
-        textAlign: TextAlign.center,
-        style: MemoryText.title,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Text(
+          AppLocalizations.of(context).emptyTitle,
+          textAlign: TextAlign.center,
+          style: MemoryText.title,
+        ),
       ),
     ),
   );
