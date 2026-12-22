@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -954,6 +955,66 @@ func TestSweep(t *testing.T) {
 	}
 }
 
+func TestCopy(t *testing.T) {
+	o := open(t)
+	path := filepath.Join(o.server.dir, copyFile)
+	count := func() int {
+		t.Helper()
+		if err := checkDB(path); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&immutable=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var n int
+		if err := db.QueryRow("SELECT count(*) FROM devices").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// 켜져 있어도 방금 온 것까지 담기고, 다시 만들면 새것으로 바뀐다. 반쪽이 남아 있어도 된다.
+	if err := os.WriteFile(path+".tmp", []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for want := 1; want <= 2; want++ {
+		o.phone()
+		if err := Copy(context.Background(), o.server.dir); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(); n != want {
+			t.Errorf("%d devices, want %d", n, want)
+		}
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("copy: %v %v", info, err)
+	}
+	if all, _ := filepath.Glob(filepath.Join(o.server.dir, "backups", "*")); len(all) != 0 {
+		t.Errorf("copy among backups: %v", all)
+	}
+
+	// 하루가 지나면 지운다.
+	for _, c := range []struct {
+		age  time.Duration
+		kept bool
+	}{{copyAge - time.Hour, true}, {copyAge + time.Hour, false}} {
+		at := o.now.Add(-c.age)
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		if err := o.server.Sweep(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); (err == nil) != c.kept {
+			t.Errorf("after %v: %v", c.age, err)
+		}
+	}
+	if Copy(context.Background(), t.TempDir()) == nil {
+		t.Error("copied nothing")
+	}
+}
+
 func TestBackup(t *testing.T) {
 	o := open(t)
 	o.friends()
@@ -1406,7 +1467,7 @@ func TestRestoreFromBackup(t *testing.T) {
 		t.Fatalf("deleted list: %v %s", err, text)
 	}
 
-	for _, bad := range []string{"../memory", "2020-01-01", ""} {
+	for _, bad := range []string{"../memory", "2020-01-01", "", day + "-before-", day + "-before-010203"} {
 		if Restore(o.server.dir, bad) == nil {
 			t.Errorf("restored %q", bad)
 		}
@@ -1436,6 +1497,15 @@ func TestRestoreFromBackup(t *testing.T) {
 	fresh := o.phone()
 	o.restart()
 	fresh.want(200, "GET", "/v1/inbox", nil)
+
+	// 되돌린 것도 취소할 수 있다.
+	name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(kept[0]), "memory-"), ".db")
+	if err := Restore(o.server.dir, name); err != nil {
+		t.Fatal(err)
+	}
+	o.pass(time.Second)
+	o.restart()
+	late.want(200, "GET", "/v1/inbox", nil)
 
 	// 지운 뒤 같은 이름표로 다시 등록한 것은 남는다.
 	back.want(204, "POST", "/v1/devices", back.keyBody())

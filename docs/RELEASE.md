@@ -1,6 +1,6 @@
 # 출시 순서
 
-[PLAN.md](PLAN.md) 7장(사용자만 할 수 있는 일)이 끝난 뒤 위에서 아래로 해요. `[[ ]]`로 싸인 곳이 실제 값을 넣을 자리예요. 남은 자리는 이렇게 찾아요.
+[PLAN.md](PLAN.md) 7.2(Apple 팀, 알림 열쇠, 서버 계정)를 마친 뒤 위에서 아래로 해요. 7.3의 문의 이메일과 공개 페이지 승인은 4장 전에, 실제 iPhone 확인과 심사 제출은 5장과 6장에서 해요. `[[ ]]`로 싸인 곳이 실제 값을 넣을 자리예요. 남은 자리는 이렇게 찾아요.
 
     grep -rn "\[\[" docs server/fly.toml ios/Runner
 
@@ -48,7 +48,9 @@
    - `https://[[서버 주소]]/.well-known/apple-app-site-association`에 팀 ID가 보여요.
    - **접속 주소 설정(`MEMORY_IP_HEADER`)이 맞아요.** 다른 인터넷을 쓰는 휴대폰 두 대로 가입해 보고, 한쪽에서 가입을 11번 되풀이해 막힌 뒤에도 다른 쪽은 가입되는지 봐요. 함께 막히면 설정이 빠진 거예요. Fly.io 앞에 다른 프록시를 두면 헤더를 다시 골라야 해요.
    - 요청에 `Fly-Client-IP`를 거짓으로 적어 보내도 횟수 제한을 피하지 못하는지 봐요. Fly.io 문서에는 늘 새로 적는다는 말이 또렷하지 않아요.
-   - `fly ssh sftp get /data/backups/…`와 `fly ssh console -C "/memoryd"`가 돼요. 이 이미지에는 셸이 없어서 처음에 꼭 확인해요. 안 되면 `Dockerfile`의 바탕을 `debian:12-slim`으로 바꿔요.
+   - `fly ssh sftp get /data/backups/…`와 `fly ssh console -C "/memoryd"`가 돼요. 이 이미지에는 셸이 없어서 처음에 꼭 확인해요. `fly ssh console -C "/memoryd copy"`를 쓰고 `fly apps restart`를 한 뒤에도 서버가 켜지는지도 봐요. 안 되면 `Dockerfile`의 바탕을 `debian:12-slim`으로 바꿔요.
+
+디스크와 명령은 관리자(root)의 것이어도 돼요. 서버가 켜질 때 주인을 맞추고 권한을 내려놓아요. 맥의 Docker로는 확인했어요(`server/container_test.sh`).
 
 위의 셋째부터 다섯째는 아직 실제 서버에서 해 보지 못했어요.
 
@@ -75,7 +77,10 @@ DB가 깨졌거나 잘못 지웠을 때 해요. 그날 뒤에 맺은 친구와 �
 
        fly apps restart [[서버 이름]]
 
-3. 쓰던 DB는 `backups/memory-날짜-before-시각.db`로 남아요. 다른 백업처럼 오래되면 지워져요.
+3. 쓰던 DB는 `backups/memory-날짜-before-시각.db`로 남아요. 다른 백업처럼 오래되면 지워져요. 잘못 되돌렸으면 `fly ssh sftp ls /data/backups`로 이름을 보고 같은 방법으로 취소해요.
+
+       fly ssh console -C "/memoryd restore 2026-12-22-before-150405"
+       fly apps restart [[서버 이름]]
 
 **이미 지운 사람은 저절로 다시 지워져요.** '모두 지우기'를 하면 서버가 이름표의 해시와 시각을 `/data/deleted`에 14일 동안 적어 두고, 켤 때마다 되살아난 이름표를 지워요. 기록에 `erased again`이 나와요. 백업한 뒤에 끊거나 차단한 것은 서버에서 되살아나지만, 차단한 사람의 휴대폰은 그대로 막아요.
 
@@ -90,13 +95,16 @@ DB가 깨졌거나 잘못 지웠을 때 해요. 그날 뒤에 맺은 친구와 �
 
 ### 온 신고 열어 보기
 
-하루에 한 번은 봐요.
+하루에 한 번은 꼭 봐요. 약관 초안에 24시간 안에 확인한다고 적었어요.
 
-1. 신고는 `/data/memory.db`에 있지만 켜져 있는 DB를 그대로 복사하면 최근 것이 빠질 수 있어요. 가장 최근 백업과 `blobs` 폴더를 가져와요. 신고는 다음 백업에 들어가므로 길면 하루 늦게 보여요.
+1. 지금까지 온 신고를 담은 사본을 만들어, `blobs` 폴더와 함께 가져와요. 서버는 켜 둔 채예요. 켜져 있는 `memory.db`를 그대로 복사하면 최근 것이 빠질 수 있어요.
 
-       mkdir -p ~/memory-reports && cd ~/memory-reports
-       fly ssh sftp get /data/backups/memory-2026-12-22.db memory.db
+       mkdir -p ~/memory-reports && cd ~/memory-reports && rm -rf memory.db blobs
+       fly ssh console -C "/memoryd copy"
+       fly ssh sftp get /data/copy.db memory.db
        fly ssh sftp get --recursive /data/blobs blobs
+
+   서버의 사본은 하루가 지나면 저절로 지워져요.
 
 2. 저장소의 `server` 폴더에서 열어요.
 
@@ -128,9 +136,9 @@ DB가 깨졌거나 잘못 지웠을 때 해요. 그날 뒤에 맺은 친구와 �
 
 3. Apple 개발자 사이트의 `app.mie.memory`에 Push Notifications, Associated Domains, Sensitive Content Analysis를 켜요.
 4. `pubspec.yaml`의 `version`을 `1.0.0+1`로 올려요. 다시 올릴 때마다 `+` 뒤의 수를 키워요.
-5. 묶어요.
+5. 묶어요. 서버 주소가 `https://`로 시작하지 않으면 아무것도 묶지 않고 멈춰요. 그냥 묶으면 켜자마자 꺼지는 앱이 돼요.
 
-       flutter build ipa --release --dart-define-from-file=release.json
+       grep -q '"MEMORY_SERVER": "https://' release.json && flutter build ipa --release --dart-define-from-file=release.json
 
 6. **알림 설정이 출시용인지 확인해요.** 저장소의 파일에는 `development`라고 적혀 있고, 스토어용으로 묶을 때 Xcode가 `production`으로 바꿔요. 바뀌지 않으면 알림이 오지 않아요.
 

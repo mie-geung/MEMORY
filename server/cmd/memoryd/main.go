@@ -43,6 +43,16 @@ func main() {
 // command는 서버를 켜 둔 채로 운영자가 하는 일이다.
 func command(args []string, out io.Writer) error {
 	dir := env("MEMORY_DIR", "data")
+	if err := dropToOwner(dir); err != nil {
+		return err
+	}
+	if len(args) == 1 && args[0] == "copy" {
+		if err := post.Copy(context.Background(), dir); err != nil {
+			return fmt.Errorf("사본을 만들지 못했어요: %w", err)
+		}
+		fmt.Fprintln(out, "copy.db를 만들었어요. 하루 뒤 저절로 지워져요.")
+		return nil
+	}
 	if len(args) == 2 {
 		var err error
 		var done string
@@ -62,7 +72,9 @@ func command(args []string, out io.Writer) error {
 		}
 	}
 	return errors.New("쓰는 법:\n  memoryd                      서버 켜기\n" +
+		"  memoryd copy                 지금 온 신고까지 담은 사본(copy.db) 만들기\n" +
 		"  memoryd restore 2026-12-22   그날 백업으로 되돌릴 준비\n" +
+		"                               (되돌린 것을 취소하려면 2026-12-22-before-150405)\n" +
 		"  memoryd ban 이름표            이름표를 지우고 다시 등록하지 못하게 하기\n" +
 		"  memoryd unban 이름표          막은 것을 풀기")
 }
@@ -81,8 +93,13 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// 알림 열쇠 파일은 관리자만 읽을 수 있을지 몰라서 읽은 뒤에 내려놓는다.
+	dir := env("MEMORY_DIR", "data")
+	if err := dropToServer(dir); err != nil {
+		return err
+	}
 	server, err := post.New(post.Config{
-		Dir:                env("MEMORY_DIR", "data"),
+		Dir:                dir,
 		Log:                log,
 		IPHeader:           os.Getenv("MEMORY_IP_HEADER"),
 		AppleAppID:         os.Getenv("MEMORY_APPLE_APP_ID"),

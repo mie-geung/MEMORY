@@ -20,11 +20,17 @@ const restoreFile = "restore.db"
 // 지운 이름표를 기억하는 동안. 백업 7일과 디스크 사본 며칠을 넉넉히 덮는다.
 const deletedAge = 14 * 24 * time.Hour
 
-// Restore는 [day](2026-12-22 꼴)의 백업을 다음에 켤 때 쓰도록 준비한다. 서버가 켜져 있어도
-// 된다. 그 뒤에 서버를 다시 켜면 바뀐다.
+// 되돌리기 전에 쓰던 DB의 이름은 날짜 뒤에 -before-시각이 붙는다.
+const beforeLayout = time.DateOnly + "-before-150405"
+
+// Restore는 [day](2026-12-22 꼴)의 백업을 다음에 켤 때 쓰도록 준비한다. 되돌린 것을 취소할
+// 때는 2026-12-22-before-150405 꼴로 쓰던 DB를 고른다. 서버가 켜져 있어도 된다. 그 뒤에
+// 서버를 다시 켜면 바뀐다.
 func Restore(dir, day string) error {
-	if _, err := time.Parse(time.DateOnly, day); err != nil {
-		return errors.New("날짜를 2026-12-22처럼 적어 주세요")
+	_, whole := time.Parse(time.DateOnly, day)
+	_, before := time.Parse(beforeLayout, day)
+	if whole != nil && before != nil {
+		return errors.New("날짜를 2026-12-22나 2026-12-22-before-150405처럼 적어 주세요")
 	}
 	from := filepath.Join(dir, "backups", "memory-"+day+".db")
 	if err := checkDB(from); err != nil {
@@ -83,7 +89,7 @@ func swapRestored(dir string, now time.Time) error {
 		if db, err := openDB(path); err == nil {
 			db.Close()
 		}
-		kept := "memory-" + now.UTC().Format("2006-01-02") + "-before-" + now.UTC().Format("150405") + ".db"
+		kept := "memory-" + now.UTC().Format(beforeLayout) + ".db"
 		if err := os.Rename(path, filepath.Join(dir, "backups", kept)); err != nil {
 			return err
 		}

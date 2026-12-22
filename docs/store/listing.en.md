@@ -3,7 +3,7 @@
 - **Name** (30): MEMORY. If taken, "MEMORY: Make it easy"
 - **Subtitle** (30): Write on the back. Throw it.
 - **Category:** Photo & Video, Social Networking
-- **Keywords** (100): photo,decorate,handwriting,polaroid,letter,friends,sticker,doodle,postcard,draw,back,scrapbook
+- **Keywords** (100): photo,decorate,handwriting,letter,friends,sticker,doodle,postcard,draw,back,scrapbook
 - **Support URL:** [[지원 주소]]
 - **Privacy policy URL:** [[처리방침 주소]]
 

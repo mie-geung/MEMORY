@@ -309,6 +309,34 @@ void main() {
     expect(((await saved(tester)).front.single as TextItem).text, '고마워요');
   });
 
+  testWidgets('지운 사진을 되돌리지 못하면 알리고 다시 되돌릴 수 있다', (tester) async {
+    await start(tester, draft: false);
+    await tester.longPress(find.byType(CardThumb));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지우기'));
+    await settle(tester);
+    expect(library.cards, isEmpty);
+
+    // 저장 공간이 없는 것처럼 기록을 막는다.
+    await tester.runAsync(
+      () => library.db.execute(
+        'CREATE TRIGGER full BEFORE INSERT ON cards '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      ),
+    );
+    await tester.tap(find.text('되돌리기'));
+    await settle(tester);
+    expect(find.textContaining('되돌리지 못했어요'), findsOneWidget);
+    expect(library.cards, isEmpty);
+
+    await tester.runAsync(() => library.db.execute('DROP TRIGGER full'));
+    await tester.tap(find.text('되돌리기'));
+    await settle(tester);
+    expect(library.cards.single.id, 'a');
+    expect(find.byType(CardThumb), findsOneWidget);
+    expect(find.textContaining('되돌리지 못했어요'), findsNothing);
+  });
+
   testWidgets('쓰다가 모두 지우면 글자가 남지 않고, 되돌리기는 한 번에 된다', (tester) async {
     await start(tester);
     await tester.tap(find.text('꾸미는 중'));

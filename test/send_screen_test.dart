@@ -762,6 +762,35 @@ void main() {
       expect(find.text('알림 받기'), findsNothing);
     });
 
+    testWidgets('휴대폰 설정에서 알림을 끄면 서버의 주소를 지우고, 켜면 다시 적는다', (tester) async {
+      Future<void> comeBack({required bool on}) async {
+        start = {'canAsk': false, 'opened': false, 'asked': true, 'on': on};
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await settle(tester);
+      }
+
+      Iterable<String> sent() => post.sent.where((s) => s.contains('push'));
+
+      start = {'canAsk': false, 'opened': false, 'asked': true, 'on': true};
+      await show(tester);
+      await phoneSays(tester, 'token', {'platform': 'ios', 'token': 'ab' * 32});
+      expect(sent(), ['PUT push-token']);
+      post.offline = true;
+      await comeBack(on: false);
+      post.offline = false;
+      await comeBack(on: false);
+      await comeBack(on: false);
+      expect(sent(), ['PUT push-token', 'DELETE push-token']);
+      await comeBack(on: true);
+      expect(sent().last, 'PUT push-token');
+      expect(sent(), hasLength(3));
+    });
+
     testWidgets('나중에를 누르면 다시 묻지 않는다', (tester) async {
       await show(tester);
       await tap(tester, '나중에');

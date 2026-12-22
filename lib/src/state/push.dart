@@ -32,6 +32,7 @@ class Push extends ChangeNotifier {
 
   Map<Object?, Object?>? _address;
   String? _sent;
+  bool _sending = false;
 
   /// 앱을 쓰는 중에 새 우편이 오면 [onArrived], 알림을 누르면 [onOpened]를 부른다.
   void listen({
@@ -92,23 +93,34 @@ class Push extends ChangeNotifier {
     if (before != (_supported, _canAsk, _on, _asked)) notifyListeners();
   }
 
-  /// 알림 주소를 서버에 적는다. 안 되면 다음에 돌아올 때 다시 한다.
+  /// 알림 주소를 서버에 적고, 알림을 껐으면 지운다. 안 되면 다음에 돌아올 때 다시 한다.
+  /// 적는 것과 지우는 것이 엇갈리지 않게 한 번에 하나씩 보낸다.
   Future<void> _register() async {
-    final address = _address;
-    if (address == null || !_friends.ready) return;
-    // 다른 이름표로 다시 시작했으면 새로 적는다.
-    final now = '${_friends.office.me.uid} ${address['token']}';
-    if (_sent == now) return;
-    // iPhone은 같은 주소를 잇달아 여러 번 알려 주기도 한다.
-    _sent = now;
+    if (_sending) return;
+    _sending = true;
     try {
-      await _friends.office.send('PUT', '/v1/push-token', {
-        'platform': address['platform'],
-        'token': address['token'],
-      });
+      while (_friends.ready) {
+        final off = _asked && !_on;
+        final address = _address;
+        if (address == null && !off) return;
+        // 다른 이름표로 다시 시작했으면 새로 적는다.
+        final uid = _friends.office.me.uid;
+        final now = off ? '$uid off' : '$uid ${address!['token']}';
+        // iPhone은 같은 주소를 잇달아 여러 번 알려 주기도 한다.
+        if (_sent == now) return;
+        await (off
+            ? _friends.office.send('DELETE', '/v1/push-token')
+            : _friends.office.send('PUT', '/v1/push-token', {
+                'platform': address!['platform'],
+                'token': address['token'],
+              }));
+        _sent = now;
+      }
     } on PostError catch (e) {
       _sent = null;
       debugPrint('push address failed: ${e.code}');
+    } finally {
+      _sending = false;
     }
   }
 

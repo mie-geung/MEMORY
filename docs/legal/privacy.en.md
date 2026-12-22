@@ -16,7 +16,7 @@ MEMORY lets you decorate both sides of a photo and send it to a friend. There is
 |---|---|---|
 | A random name tag, its public key, a number that tells installs apart, and when it was made | To check who sent a request | You erase everything |
 | Which name tags are friends, and who blocked whom | To deliver only between friends | You remove the friend, unblock, or erase everything |
-| Notification address and phone type | To tell you a photo arrived | You turn notifications off or erase everything |
+| Notification address and phone type | To tell you a photo arrived | You turn notifications off and next open the app, or erase everything |
 | Locked photos and envelopes, with their size and time | To deliver them | Right after everyone receives them; 30 days if not received |
 | Who you sent to and when | So a photo isn’t delivered twice | 60 days |
 | Locked contents of invites and photo links | To deliver to whoever opens the link | 7 days |
@@ -45,7 +45,7 @@ We keep the name tags we ban for breaking the terms so they can’t be used agai
 ## Companies we work with
 
 - Server: Fly.io (a US company; the server is in Tokyo, Japan). It stores what is listed under “What the server knows”.
-- Notifications: Apple. We send only the notification address and the words “A friend threw you a photo”, not who sent what.
+- Notifications: Apple. We send only the notification address and which of two messages to show, “A friend threw you a photo” or “You have a new friend”, not who it was or what they sent.
 
 ## Your rights
 
