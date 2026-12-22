@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../render/side_painter.dart' show drawDashed;
 import '../state/library.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
+import '../widgets/photo_source.dart';
 
 enum _Shape { free, circle, square }
 
@@ -45,10 +47,13 @@ class _CutoutPageState extends State<CutoutPage> {
 
   Future<void> _load() async {
     try {
-      final image = await decodeImage(
-        await File(widget.photoPath).readAsBytes(),
-        longSide: FileStore.photoLongSide,
-      );
+      final Uint8List bytes;
+      try {
+        bytes = await File(widget.photoPath).readAsBytes();
+      } finally {
+        await discardPicked(widget.photoPath);
+      }
+      final image = await decodeImage(bytes, longSide: FileStore.photoLongSide);
       if (!mounted) return image.dispose();
       setState(() => _photo = image);
     } on Exception {

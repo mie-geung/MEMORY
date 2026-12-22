@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../models/photo_card.dart';
@@ -93,8 +95,34 @@ class BarButton extends StatelessWidget {
   );
 }
 
-/// 카드를 화면에 맞춘다. 화면 비율이 카드와 거의 같으면 꽉 채우고,
-/// 많이 다르면(작은 휴대폰, 태블릿) 잘리지 않게 안에 넣는다.
+/// 카드가 화면에서 차지하는 자리. 화면 비율이 카드와 거의 같으면 꽉 채우고,
+/// 많이 다르면(작은 휴대폰, 태블릿) 잘리지 않게 시계 아래에 넣는다.
+Rect cardRect(Size screen, EdgeInsets padding) {
+  final sx = screen.width / canvasSize.width;
+  final sy = screen.height / canvasSize.height;
+  final fills = math.max(sx, sy) / math.min(sx, sy) < 1.04;
+  final area = fills
+      ? Offset.zero & screen
+      : padding.deflateRect(Offset.zero & screen);
+  final fit = fills
+      ? math.max(sx, sy)
+      : math.min(
+          area.width / canvasSize.width,
+          area.height / canvasSize.height,
+        );
+  return Rect.fromCenter(
+    center: area.center,
+    width: canvasSize.width * fit,
+    height: canvasSize.height * fit,
+  );
+}
+
+/// 카드가 화면을 꽉 채우는지. 아니면 시계가 카드 밖 밝은 여백에 놓인다.
+bool cardFills(BuildContext context) =>
+    cardRect(MediaQuery.sizeOf(context), MediaQuery.paddingOf(context)).top <=
+    0;
+
+/// 카드를 [cardRect]에 놓는다.
 class CardFit extends StatelessWidget {
   const CardFit({super.key, required this.builder});
 
@@ -103,19 +131,48 @@ class CardFit extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final sx = box.maxWidth / canvasSize.width;
-      final sy = box.maxHeight / canvasSize.height;
-      final small = sx < sy ? sx : sy, big = sx < sy ? sy : sx;
-      final scale = big / small < 1.04 ? big : small;
-      final size = canvasSize * scale;
-      return ClipRect(
-        child: OverflowBox(
-          minWidth: 0,
-          minHeight: 0,
-          maxWidth: size.width,
-          maxHeight: size.height,
-          child: SizedBox.fromSize(size: size, child: builder(context, scale)),
-        ),
+      final rect = cardRect(box.biggest, MediaQuery.paddingOf(context));
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: rect,
+            child: builder(context, rect.width / canvasSize.width),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// 카드 위에 놓는 버튼들. 카드 밖 여백으로 나가지 않는다.
+class CardOverlay extends StatelessWidget {
+  const CardOverlay({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final screen = Offset.zero & box.biggest;
+      final padding = MediaQuery.paddingOf(context);
+      final rect = cardRect(box.biggest, padding).intersect(screen);
+      return Stack(
+        children: [
+          Positioned.fromRect(
+            rect: rect,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                padding: EdgeInsets.fromLTRB(
+                  math.max(0, padding.left - rect.left),
+                  math.max(0, padding.top - rect.top),
+                  math.max(0, padding.right - (screen.right - rect.right)),
+                  math.max(0, padding.bottom - (screen.bottom - rect.bottom)),
+                ),
+              ),
+              child: child,
+            ),
+          ),
+        ],
       );
     },
   );

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/photo_card.dart';
 import '../render/card_assets.dart';
 import '../render/side_painter.dart';
@@ -28,7 +29,10 @@ class _Ring {
 
   static const radius = 68.0;
 
-  /// 색을 지나 이만큼 더 밀면 굵기를 바꾼다.
+  /// 가운데에서 이만큼 안쪽이면 아무 색도 고르지 않는다.
+  static const inner = 34.0;
+
+  /// 고리 밖으로 이만큼 나가면 색은 그대로 두고 굵기를 바꾼다.
   static const widthAt = 104.0;
 
   final Offset origin;
@@ -38,6 +42,11 @@ class _Ring {
   Offset finger;
   int? hovered;
   double width;
+
+  /// 고리가 안쪽으로 옮겨지면 손가락이 고리 밖이나 색 위에서 시작할 수 있다.
+  /// 조금 움직인 뒤에, 고리 안에 한 번 들어온 뒤에 고르기 시작한다.
+  bool _started = false;
+  bool _entered = false;
 
   /// 정해진 색 8개 다음의 마지막 칸. 아무 색이나 고르는 판을 연다.
   static final anyColor = MemoryColors.pens.length;
@@ -50,17 +59,28 @@ class _Ring {
   void move(Offset to) {
     final before = finger;
     finger = to;
-    final d = to - origin;
+    if (!_started && (to - origin).distance < 12) return;
+    _started = true;
+    // 보이는 자리에서 고르도록 그려진 고리의 가운데를 기준으로 잰다.
+    final d = to - center;
     if (d.distance >= widthAt) {
-      width = (width + (before.dy - to.dy) * 0.15).clamp(1.5, 28.0);
-    } else if (d.distance >= 26) {
-      var best = 0;
-      for (var i = 1; i <= anyColor; i++) {
-        final unit = d / d.distance * radius;
-        if ((spot(i) - unit).distance < (spot(best) - unit).distance) best = i;
+      hovered = null;
+      if (_entered) {
+        width = (width + (before.dy - to.dy) * 0.15).clamp(1.5, 28.0);
       }
-      hovered = best;
+      return;
     }
+    _entered = true;
+    if (d.distance < inner) {
+      hovered = null;
+      return;
+    }
+    final unit = d / d.distance * radius;
+    var best = 0;
+    for (var i = 1; i <= anyColor; i++) {
+      if ((spot(i) - unit).distance < (spot(best) - unit).distance) best = i;
+    }
+    hovered = best;
   }
 }
 
@@ -240,7 +260,9 @@ class _EditorCanvasState extends State<EditorCanvas> {
     if (ring != null) {
       final before = ring.hovered;
       ring.move(p);
-      if (ring.hovered != before) HapticFeedback.selectionClick();
+      if (ring.hovered != before && ring.hovered != null) {
+        HapticFeedback.selectionClick();
+      }
       _ringTick.value++;
       return;
     }
@@ -395,6 +417,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
               selected: selected,
               lineColor: onPhoto ? MemoryColors.card : MemoryColors.ink,
               penColor: _c.color,
+              widthHint: AppLocalizations.of(context).hintWidth,
             ),
           ),
         ],
@@ -412,6 +435,7 @@ class _LivePainter extends CustomPainter {
     required this.selected,
     required this.lineColor,
     required this.penColor,
+    required this.widthHint,
   }) : super(repaint: Listenable.merge([live, ring, tick]));
 
   final ValueNotifier<StrokeItem?> live;
@@ -419,6 +443,7 @@ class _LivePainter extends CustomPainter {
   final PlacedItem? selected;
   final Color lineColor;
   final Color penColor;
+  final String widthHint;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -462,6 +487,7 @@ class _LivePainter extends CustomPainter {
   }
 
   void _paintRing(Canvas canvas, _Ring r) {
+    _paintWidthHint(canvas, r);
     final picked = r.hovered;
     final color = picked == null || picked == _Ring.anyColor
         ? penColor
@@ -514,6 +540,38 @@ class _LivePainter extends CustomPainter {
         );
       }
     }
+  }
+
+  /// 고리 아래(자리가 없으면 위)에 굵기 바꾸는 법을 적는다.
+  void _paintWidthHint(Canvas canvas, _Ring r) {
+    final onPhoto = lineColor == MemoryColors.card;
+    final text = TextPainter(
+      text: TextSpan(
+        text: widthHint,
+        style: TextStyle(
+          fontSize: 13,
+          color: onPhoto ? MemoryColors.card : MemoryColors.secondary,
+          shadows: onPhoto
+              ? const [Shadow(color: Color(0x99000000), blurRadius: 6)]
+              : null,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: canvasSize.width - 48);
+    final below = r.center.dy + 100;
+    text.paint(
+      canvas,
+      Offset(
+        (r.center.dx - text.width / 2).clamp(
+          24,
+          canvasSize.width - 24 - text.width,
+        ),
+        below + text.height < canvasSize.height - 40
+            ? below
+            : r.center.dy - 100 - text.height,
+      ),
+    );
+    text.dispose();
   }
 
   @override

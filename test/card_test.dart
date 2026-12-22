@@ -11,6 +11,7 @@ import 'package:memory/src/render/cutout.dart';
 import 'package:memory/src/render/side_painter.dart';
 import 'package:memory/src/state/editor_controller.dart';
 
+import 'package:memory/src/widgets/photo_source.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'support.dart';
@@ -128,6 +129,20 @@ void main() {
       expect(decoded.width, closeTo(683, 1));
       expect(dir.listSync().where((f) => f.path.endsWith('.tmp')), isEmpty);
     });
+  });
+
+  test('고르다 꺼져서 남은 사본만 켤 때 지운다', () async {
+    final dir = await Directory.systemTemp.createTemp('leftover');
+    addTearDown(() => dir.delete(recursive: true));
+    const uuid = '3F2504E0-4F89-11D3-9A0C-0305E82C3301';
+    await File('${dir.path}/image_picker_$uuid.jpg').create();
+    await File('${dir.path}/$uuid/a.jpg').create(recursive: true);
+    await File('${dir.path}/other.txt').create();
+    await discardLeftovers([dir, Directory('${dir.path}/none')]);
+    expect(
+      [for (final e in dir.listSync()) e.path.split('/').last],
+      ['other.txt'],
+    );
   });
 
   test('옮기거나 고쳐도 놓은 순서는 그대로다', () {

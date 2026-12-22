@@ -102,7 +102,7 @@
 | QR 찍기·그리기 | mobile_scanner 7, qr_flutter 4 | |
 | 링크로 열기 | app_links 7 | |
 | 공유 창·사진첩 저장 | share_plus 13, gal 3 | |
-| 사진 줄이기 | flutter_image_compress 2 | 위치 정보가 지워지는지 테스트로 확인 |
+| 사진 줄이기 | image 4 | 위치 정보가 지워지는지 테스트로 확인 |
 | 통신 | http 1 | |
 | 백업 파일 고르기 | file_picker 13 | |
 | 서버 DB | modernc.org/sqlite | 나머지는 Go 기본 기능만 사용 |

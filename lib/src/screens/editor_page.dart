@@ -150,7 +150,6 @@ class _EditorPageState extends State<EditorPage>
       context,
       fadeRoute<Cutout>(CutoutPage(photoPath: path)),
     );
-    await discardPicked(path);
     if (cutout != null && mounted) _paste(cutout);
   }
 
@@ -263,7 +262,7 @@ class _EditorPageState extends State<EditorPage>
         if (!didPop) _close(finish: false);
       },
       child: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: onPhoto && snapshots == null
+        value: onPhoto && snapshots == null && cardFills(context)
             ? SystemUiOverlayStyle.light
             : SystemUiOverlayStyle.dark,
         child: Scaffold(
@@ -310,7 +309,7 @@ class _EditorPageState extends State<EditorPage>
                           child: child,
                         ),
                       ),
-                      child: _controls(onPhoto),
+                      child: CardOverlay(child: _controls(onPhoto)),
                     ),
                     if (_c.isTransforming) const _Trash(),
                   ],

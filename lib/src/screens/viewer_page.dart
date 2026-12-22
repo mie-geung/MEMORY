@@ -252,7 +252,7 @@ class _CardViewState extends State<_CardView>
                 child: AnimatedOpacity(
                   opacity: moving ? 0 : 1,
                   duration: const Duration(milliseconds: 150),
-                  child: _overlay(l, locale, onPhoto),
+                  child: CardOverlay(child: _overlay(l, locale, onPhoto)),
                 ),
               ),
             ],
@@ -265,7 +265,9 @@ class _CardViewState extends State<_CardView>
   Widget _overlay(AppLocalizations l, String locale, bool onPhoto) {
     final color = onPhoto ? MemoryColors.card : MemoryColors.ink;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: onPhoto ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: onPhoto && cardFills(context)
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
       child: Stack(
         fit: StackFit.expand,
         children: [

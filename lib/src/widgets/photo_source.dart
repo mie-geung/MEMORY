@@ -6,6 +6,7 @@ import 'package:flutter/material.dart'
     show ScaffoldMessenger, SnackBar, SnackBarAction;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
@@ -74,5 +75,25 @@ Future<void> discardPicked(String path) async {
     await File(path).delete();
   } on FileSystemException {
     // 이미 없으면 할 일이 없다.
+  }
+}
+
+/// 고르는 도중 앱이 꺼져서 남은 사본을 지운다. 앱을 켤 때 부른다.
+/// iPhone은 image_picker_로 시작하는 파일, Android는 UUID 이름으로 남긴다.
+Future<void> discardLeftovers(List<Directory> folders) async {
+  final picked = RegExp(
+    r'^(image_picker_|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})',
+    caseSensitive: false,
+  );
+  for (final folder in folders) {
+    try {
+      await for (final entry in folder.list()) {
+        if (picked.hasMatch(p.basename(entry.path))) {
+          await entry.delete(recursive: true);
+        }
+      }
+    } on FileSystemException catch (e) {
+      debugPrint('leftover cleanup failed: ${e.osError}');
+    }
   }
 }

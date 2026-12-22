@@ -23,15 +23,18 @@ class HomePage extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final path = await pickPhoto(context);
     if (path == null || !context.mounted) return;
+    final PhotoCard card;
     try {
-      final card = await library.newCard(path);
-      if (!context.mounted) return;
-      await Navigator.push(context, fadeRoute<void>(EditorPage(card: card)));
+      card = await library.newCard(path);
     } on Exception {
       if (context.mounted) showMessage(context, l.photoFailed);
+      return;
     } finally {
+      // 꾸미는 도중 앱이 꺼져도 원본이 남지 않게 옮기자마자 지운다.
       await discardPicked(path);
     }
+    if (!context.mounted) return;
+    await Navigator.push(context, fadeRoute<void>(EditorPage(card: card)));
   }
 
   Future<void> _open(BuildContext context, CardInfo info) async {

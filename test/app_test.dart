@@ -1,10 +1,13 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memory/src/app.dart';
 import 'package:memory/src/models/photo_card.dart';
+import 'package:memory/src/screens/viewer_page.dart';
 import 'package:memory/src/state/library.dart';
+import 'package:memory/src/theme/memory_colors.dart';
 import 'package:memory/src/widgets/common.dart';
 import 'package:memory/src/widgets/editor_canvas.dart';
 
@@ -24,11 +27,12 @@ void main() {
     WidgetTester tester, {
     bool draft = true,
     Size size = const Size(1179, 2556),
+    FakeViewPadding padding = const FakeViewPadding(top: 177, bottom: 102),
   }) async {
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 3
-      ..padding = const FakeViewPadding(top: 177, bottom: 102);
+      ..padding = padding;
     tester.platformDispatcher.localesTestValue = [const Locale('ko')];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
@@ -123,6 +127,63 @@ void main() {
     expect(stroke.color, const Color(0xFFFF383C));
   });
 
+  /// [at]을 길게 눌러 고리를 띄우고 [path]를 따라 민 뒤, 그은 선을 돌려준다.
+  Future<StrokeItem> drawAfterRing(
+    WidgetTester tester,
+    Offset at,
+    List<Offset> path,
+  ) async {
+    await tester.tap(find.text('쓰는 중'));
+    await settle(tester);
+    final hold = await tester.startGesture(at);
+    await tester.pump(const Duration(milliseconds: 600));
+    for (final p in path) {
+      await hold.moveTo(p);
+    }
+    await hold.up();
+    await tester.timedDragFrom(
+      const Offset(80, 300),
+      const Offset(120, 0),
+      const Duration(milliseconds: 200),
+    );
+    await settle(tester);
+    return (await saved(tester)).front.single as StrokeItem;
+  }
+
+  testWidgets('화면 끝에서 고리가 옮겨져도 보이는 자리의 색이 골라진다', (tester) async {
+    await start(tester);
+    // 왼쪽 끝 40에서 누르면 고리 가운데는 90이다. 일곱 번째(파랑)는 127도.
+    final blue =
+        const Offset(90, 420) + Offset.fromDirection(127 * math.pi / 180, 68);
+    final stroke = await drawAfterRing(tester, const Offset(40, 420), [
+      const Offset(60, 440),
+      blue,
+    ]);
+    expect(stroke.color, MemoryColors.pens[6]);
+    expect(stroke.width, 4);
+  });
+
+  testWidgets('고리 밖에서 위아래로 밀면 색은 그대로고 굵기만 바뀐다', (tester) async {
+    await start(tester);
+    final stroke = await drawAfterRing(tester, const Offset(200, 420), [
+      const Offset(270, 420),
+      const Offset(320, 420),
+      const Offset(320, 340),
+    ]);
+    expect(stroke.color, MemoryColors.card);
+    expect(stroke.width, moreOrLessEquals(4 + 80 * 0.15));
+  });
+
+  testWidgets('고리 가운데로 돌아와 떼면 아무것도 바뀌지 않는다', (tester) async {
+    await start(tester);
+    final stroke = await drawAfterRing(tester, const Offset(200, 420), [
+      const Offset(260, 440),
+      const Offset(205, 420),
+    ]);
+    expect(stroke.color, MemoryColors.card);
+    expect(stroke.width, 4);
+  });
+
   testWidgets('크게 보기에서 옆으로 밀면 뒷면이 나온다', (tester) async {
     await start(tester, draft: false);
     await tester.tapAt(const Offset(196, 400));
@@ -134,7 +195,12 @@ void main() {
   });
 
   testWidgets('화면이 짧은 휴대폰에서도 카드가 잘리지 않고 다 보인다', (tester) async {
-    await start(tester, draft: false, size: const Size(1125, 2001));
+    await start(
+      tester,
+      draft: false,
+      size: const Size(1125, 2001),
+      padding: const FakeViewPadding(top: 60),
+    );
     await tester.tapAt(const Offset(180, 400));
     await settle(tester);
     expect(tester.takeException(), isNull);
@@ -146,12 +212,21 @@ void main() {
           )
           .first,
     );
-    expect(card.height, moreOrLessEquals(667));
+    expect(card.top, moreOrLessEquals(20), reason: '시계 아래에서 시작한다');
+    expect(card.bottom, moreOrLessEquals(667));
     expect(card.center.dx, moreOrLessEquals(187.5));
     expect(
       card.width / card.height,
       moreOrLessEquals(393 / 852, epsilon: .001),
     );
+    for (final text in ['닫기', '1 / 1', '뒷면', '꾸미기']) {
+      final box = tester.getRect(find.text(text));
+      expect(card.contains(box.topLeft), isTrue, reason: '$text은 카드 안에 있다');
+      expect(card.contains(box.bottomRight), isTrue);
+    }
+    for (final shade in find.byType(PhotoShade).evaluate()) {
+      expect(tester.getRect(find.byWidget(shade.widget)), card);
+    }
   });
 
   testWidgets('글자를 크게 키워도 화면 끝에 붙지 않는다', (tester) async {
