@@ -10,6 +10,7 @@ import '../data/friend_repository.dart';
 import '../data/key_store.dart';
 import '../models/friend.dart';
 import '../net/post_office.dart';
+import 'one_at_a_time.dart';
 
 /// 받은 초대를 열어 본 것. 누르기 전에는 아직 친구가 아니다.
 /// [sealed]는 서버에서 받은 그대로의 잠긴 소개다.
@@ -54,7 +55,6 @@ class Friends extends ChangeNotifier {
   PostOffice? _post;
   List<Friend> _all = [];
   final _joined = <String, Friend>{};
-  Future<List<Map<String, dynamic>>>? _syncing;
 
   /// 아직 이름을 정하지 않았으면 null.
   Me? get me => _me;
@@ -210,10 +210,10 @@ class Friends extends ChangeNotifier {
   Future<bool> isJoining(String uid) async =>
       (await _repository.accepts()).any((a) => a.owner == uid);
 
-  /// 못 끝낸 수락을 다시 보내고 우편함을 확인한다. 여러 번 불러도 한 번에 하나만 돈다.
+  /// 못 끝낸 수락을 다시 보내고 우편함을 확인한다. 도는 중에 부르면 끝난 뒤 한 번 더 한다.
   /// 친구가 보낸 봉투는 열지 않고 돌려준다. '받았음'을 보내기 전까지 서버에 남는다.
-  Future<List<Map<String, dynamic>>> sync() =>
-      _syncing ??= _sync().whenComplete(() => _syncing = null);
+  Future<List<Map<String, dynamic>>> sync() => _syncing();
+  late final _syncing = OneAtATime(_sync);
 
   Future<List<Map<String, dynamic>>> _sync() async {
     final envelopes = <Map<String, dynamic>>[];

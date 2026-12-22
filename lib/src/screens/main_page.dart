@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../state/library.dart';
+import '../state/friends.dart';
 import '../state/mail.dart';
+import '../state/push.dart';
 import '../widgets/common.dart';
 import '../widgets/nav_bar.dart';
 import 'arrived_page.dart';
 import 'friends_page.dart';
 import 'home_page.dart';
+import 'notify_page.dart';
 
 /// 홈과 친구를 아래 메뉴로 오간다.
 class MainPage extends StatefulWidget {
@@ -27,16 +30,35 @@ class _MainPageState extends State<MainPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     MailScope.of(context);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showArrived());
+    FriendsScope.of(context);
+    PushScope.of(context);
+    // 다른 화면에서 돌아왔을 때도 다시 본다.
+    ModalRoute.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_showArrived()) _askToNotify();
+    });
   }
 
   /// 꾸미거나 다른 사진을 보는 중이면 방해하지 않는다. 홈의 빨간 점이 대신 알린다.
-  void _showArrived() {
-    if (!mounted) return;
-    final cards = MailScope.read(context).takeArrived();
-    if (cards.isEmpty || ModalRoute.of(context)?.isCurrent != true) return;
+  /// 알림을 눌러 들어왔으면 하던 일 위에 바로 보여 준다.
+  bool _showArrived() {
+    final mail = MailScope.read(context);
+    final cards = mail.takeArrived();
+    if (cards.isEmpty || !(_isCurrent || mail.showNow)) return false;
+    mail.showNow = false;
     setState(() => _mine = false);
     Navigator.push(context, fadeRoute<void>(ArrivedPage(cards: cards)));
+    return true;
+  }
+
+  bool get _isCurrent => ModalRoute.of(context)?.isCurrent == true;
+
+  /// 첫 친구가 생기고 홈으로 돌아왔을 때 한 번 묻는다.
+  void _askToNotify() {
+    final push = PushScope.of(context);
+    if (!push.canAsk || !_isCurrent) return;
+    if (FriendsScope.read(context).friends.isEmpty) return;
+    Navigator.push(context, fadeRoute<void>(NotifyPage(push: push)));
   }
 
   Future<void> _create() async {

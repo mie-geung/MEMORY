@@ -231,8 +231,25 @@ class MailRepository {
         );
       });
 
-  Future<void> forgetReceivedBefore(DateTime time) =>
-      _db.delete('received', where: 'at < ?', whereArgs: [_ms(time)]);
+  Future<void> forgetReceivedBefore(DateTime time) async {
+    for (final table in ['received', 'newer']) {
+      await _db.delete(table, where: 'at < ?', whereArgs: [_ms(time)]);
+    }
+  }
+
+  /// 꾸러미 버전 [known]까지만 아는 이 앱으로는 열 수 없는 것인지.
+  Future<bool> isNewer(String sender, String mid, int known) async =>
+      (await _db.query(
+        'newer',
+        where: 'sender = ? AND mid = ? AND known >= ?',
+        whereArgs: [sender, mid, known],
+      )).isNotEmpty;
+
+  Future<void> addNewer(String sender, String mid, int known) => _db.insert(
+    'newer',
+    {'sender': sender, 'mid': mid, 'known': known, 'at': _ms(DateTime.now())},
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
 
   static int _ms(DateTime t) => t.millisecondsSinceEpoch;
   static DateTime _time(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);

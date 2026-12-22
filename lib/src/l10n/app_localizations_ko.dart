@@ -410,6 +410,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get photoSent => '사진을 보냈어요';
 
   @override
+  String get sentDone => '보냈어요';
+
+  @override
+  String get notifyTitle => '사진이 도착하면 알려 드릴까요';
+
+  @override
+  String get notifyBody =>
+      '친구가 사진을 보내거나\n새 친구가 생기면 알려 드려요.\n언제든 휴대폰 설정에서 끌 수 있어요.';
+
+  @override
+  String get notifySample => '친구가 사진을 보냈어요';
+
+  @override
+  String get notifyOn => '알림 받기';
+
+  @override
   String get willSend => '연결되면 보낼게요';
 
   @override

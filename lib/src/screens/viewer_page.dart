@@ -17,6 +17,7 @@ import '../state/library.dart';
 import '../state/mail.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 import '../widgets/people.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
@@ -219,10 +220,7 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
       ..forward(from: 0);
   }
 
-  bool get _reduceMotion {
-    final f = View.of(context).platformDispatcher.accessibilityFeatures;
-    return f.reduceMotion || f.disableAnimations;
-  }
+  bool get _reduceMotion => reduceMotion(context);
 
   /// 바로 끝 모습으로. 뒤집거나 나가거나 전화를 받을 때도 부른다.
   void _finishReplay() {

@@ -164,7 +164,7 @@ func (s *Server) acceptInvite(_ http.ResponseWriter, r *http.Request, c caller, 
 		return err
 	})
 	if err == nil && owner != "" {
-		s.queuePush(owner)
+		s.queuePush(owner, NewsFriend)
 	}
 	return nil, err
 }
@@ -233,10 +233,15 @@ func (s *Server) deleteBlock(_ http.ResponseWriter, r *http.Request, c caller, _
 	return nil, err
 }
 
+type push struct {
+	uid  string
+	news News
+}
+
 // queuePush는 알림을 줄에 세운다. 줄이 꽉 차면 버린다. 앱을 열면 어차피 우편함을 본다.
-func (s *Server) queuePush(uid string) {
+func (s *Server) queuePush(uid string, news News) {
 	select {
-	case s.pushes <- uid:
+	case s.pushes <- push{uid, news}:
 	default:
 		s.log.Error("push queue is full")
 	}
@@ -244,13 +249,16 @@ func (s *Server) queuePush(uid string) {
 
 func (s *Server) push() {
 	defer close(s.pushed)
-	for uid := range s.pushes {
+	for p := range s.pushes {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		var platform, token string
-		err := s.db.QueryRowContext(ctx, "SELECT platform, token FROM push_tokens WHERE uid = ?", uid).
+		err := s.db.QueryRowContext(ctx, "SELECT platform, token FROM push_tokens WHERE uid = ?", p.uid).
 			Scan(&platform, &token)
 		if err == nil {
-			err = s.cfg.Notifier.Notify(ctx, platform, token)
+			err = s.cfg.Notifier.Notify(ctx, platform, token, p.news)
+		}
+		if errors.Is(err, ErrGone) {
+			_, err = s.db.ExecContext(ctx, "DELETE FROM push_tokens WHERE uid = ? AND token = ?", p.uid, token)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			s.log.Error("push failed", "error", err)

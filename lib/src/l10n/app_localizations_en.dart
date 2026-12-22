@@ -427,6 +427,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get photoSent => 'Photo sent';
 
   @override
+  String get sentDone => 'Sent';
+
+  @override
+  String get notifyTitle => 'Want to know when a photo arrives?';
+
+  @override
+  String get notifyBody =>
+      'We’ll tell you when a friend sends a photo\nor accepts your invite.\nYou can turn this off anytime in Settings.';
+
+  @override
+  String get notifySample => 'A friend sent you a photo';
+
+  @override
+  String get notifyOn => 'Turn on notifications';
+
+  @override
   String get willSend => 'It’ll send when you’re online';
 
   @override

@@ -23,7 +23,7 @@ class _ScanPageState extends State<ScanPage> {
   void _done(InviteLink link) {
     if (_found) return;
     _found = true;
-    Navigator.pop(context, link);
+    closePage(context, link);
   }
 
   void _onDetect(BarcodeCapture capture) {

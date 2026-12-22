@@ -631,7 +631,7 @@ Future<void> main() async {
     final fresh = await testDatabase('${world.path}/new.db');
     addTearDown(fresh.close);
     expect(await tables(db), await tables(fresh));
-    expect(await tables(db), hasLength(7));
+    expect(await tables(db), hasLength(8));
     expect(await cardColumns(db), await cardColumns(fresh));
   });
 }

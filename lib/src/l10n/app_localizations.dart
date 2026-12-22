@@ -878,6 +878,36 @@ abstract class AppLocalizations {
   /// **'Photo sent'**
   String get photoSent;
 
+  /// No description provided for @sentDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get sentDone;
+
+  /// No description provided for @notifyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Want to know when a photo arrives?'**
+  String get notifyTitle;
+
+  /// No description provided for @notifyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We’ll tell you when a friend sends a photo\nor accepts your invite.\nYou can turn this off anytime in Settings.'**
+  String get notifyBody;
+
+  /// No description provided for @notifySample.
+  ///
+  /// In en, this message translates to:
+  /// **'A friend sent you a photo'**
+  String get notifySample;
+
+  /// No description provided for @notifyOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications'**
+  String get notifyOn;
+
   /// No description provided for @willSend.
   ///
   /// In en, this message translates to:

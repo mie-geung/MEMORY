@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:memory/src/crypto/envelope.dart';
@@ -118,6 +119,40 @@ Future<void> main() async {
   useServer();
   late Sodium sodium;
   setUpAll(() async => sodium = await SodiumInit.init());
+
+  test('받는 도중에 알림이 오면 끝난 뒤 한 번 더 받는다', () async {
+    final (a, b) = await _pair();
+    await a.throwTo([b]);
+    // 우편함 목록을 가져온 바로 뒤에 다음 사진이 오고, 그 알림으로 다시 부른다.
+    Future<void>? second;
+    var lists = 0;
+    b.wire.change = (path, json) {
+      if (path != '/v1/inbox' || lists++ > 0) return json;
+      second = Future(() async {
+        await b.mail.sync();
+      });
+      return {
+        ...json,
+        'items': [(json['items'] as List).first],
+      };
+    };
+    await a.throwTo([b]);
+    await b.mail.sync();
+    expect(b.received, hasLength(1));
+    await second;
+    expect(b.received, hasLength(2));
+    expect(b.mail.takeArrived(), hasLength(2));
+    expect(lists, 2);
+    // 실패한 받기 뒤에 이어진 것도 스스로 다시 받는다.
+    await a.throwTo([b]);
+    b.wire.offline = true;
+    final failed = b.mail.sync();
+    final joined = [b.mail.sync(), b.mail.sync()];
+    await expectLater(failed, refused(PostError.offline));
+    b.wire.offline = false;
+    await joined.wait;
+    expect(b.received, hasLength(3));
+  });
 
   test('받은 카드는 보낸 카드와 똑같고, 서버에는 아무것도 보이지 않는다', () async {
     final (a, b) = await _pair();
@@ -316,6 +351,14 @@ Future<void> main() async {
       ('메시지 번호', () => {'mid': encodeId(Uint8List(16))}),
       ('꾸러미 열쇠', () => {'key': encodeId(Uint8List(32))}),
       ('시각', () => {'at': 'now'}),
+      (
+        '서버가 잊었다가 다시 준 옛날 것',
+        () => {
+          'at': DateTime.now()
+              .subtract(const Duration(days: 61))
+              .millisecondsSinceEpoch,
+        },
+      ),
     ]) {
       test(name, () async {
         await dropped(
@@ -360,6 +403,50 @@ Future<void> main() async {
       await b.mail.sync();
       expect(b.received, hasLength(1));
     });
+  });
+
+  test('더 새 버전의 꾸러미는 앱을 업데이트할 때까지 한 번만 내려받는다', () async {
+    final (a, b) = await _pair();
+    final list = utf8.encode('{"v":2,"새것":true}');
+    final office = a.friends.office;
+    final (:key, :sealed) = await CardPackage.seal(
+      office.me.sodium,
+      Uint8List.fromList([0, 0, 0, list.length, ...list]),
+    );
+    final sha = Uint8List.fromList(sha256.convert(sealed).bytes);
+    final {'id': String blob} = await office.send('POST', '/v1/blobs', {
+      'size': sealed.length,
+      'sha256': base64.encode(sha),
+    });
+    await office.upload(blob, sealed);
+    final mid = encodeId(Uint8List(16));
+    final envelope = Envelope(
+      mid: mid,
+      blob: blob,
+      sha: sha,
+      key: key,
+      at: DateTime.now(),
+    );
+    await office.send('POST', '/v1/messages', {
+      'mid': mid,
+      'blob': blob,
+      'envelopes': [
+        {
+          'to': b.uid,
+          'sealed': base64.encode(envelope.seal(office.me, a.friend(b))),
+        },
+      ],
+    });
+    for (var i = 0; i < 3; i++) {
+      await b.mail.sync();
+      await b.reopen();
+    }
+    expect(b.count('GET /v1/blobs/$blob'), 1);
+    expect(b.wire.sent.where((s) => s.endsWith('/ack')), isEmpty);
+    // 업데이트한 앱은 다시 받아 본다.
+    await b.db.update('newer', {'known': 0});
+    await b.mail.sync();
+    expect(b.count('GET /v1/blobs/$blob'), 2);
   });
 
   test('오는 길에 깨진 꾸러미는 다음에 켤 때 다시 받는다', () async {

@@ -13,6 +13,7 @@ import 'screens/start_page.dart';
 import 'state/friends.dart';
 import 'state/library.dart';
 import 'state/mail.dart';
+import 'state/push.dart';
 import 'theme/memory_colors.dart';
 import 'widgets/common.dart';
 
@@ -56,6 +57,7 @@ class _Root extends StatefulWidget {
 }
 
 class _RootState extends State<_Root> with WidgetsBindingObserver {
+  late final _push = Push(_friends);
   late final Friends _friends = FriendsScope.read(context);
   late final Mail _mail = MailScope.read(context);
   StreamSubscription<Uri>? _links;
@@ -78,11 +80,13 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
         showMessage(context, AppLocalizations.of(context).linkUnknown);
       }
     });
-    _sync();
+    _push.listen(onArrived: _sync, onOpened: _onOpened);
+    _wake();
   }
 
   @override
   void dispose() {
+    _push.dispose();
     _links?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -90,8 +94,24 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _sync();
+    if (state == AppLifecycleState.resumed) _wake();
     if (state == AppLifecycleState.hidden && _friends.ready) _flush();
+  }
+
+  /// 앱을 켜거나 돌아왔다.
+  Future<void> _wake() async {
+    unawaited(_sync());
+    if (await _push.start()) await _onOpened();
+  }
+
+  /// 알림을 눌렀다. 새로 온 것이 있으면 바로 보여 준다.
+  Future<void> _onOpened() async {
+    _mail.showNow = true;
+    await _sync();
+    // 도착 화면은 다음 그림에서 열린다. 온 것이 없으면 없던 일로 한다.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    _mail.showNow = false;
   }
 
   /// 되돌리기를 기다리던 사진을 나가면서 바로 보낸다.
@@ -135,7 +155,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
         if (mounted) _onLink(link);
       });
     }
-    return const MainPage();
+    return PushScope(push: _push, child: const MainPage());
   }
 }
 
