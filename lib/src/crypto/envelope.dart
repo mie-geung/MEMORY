@@ -21,6 +21,7 @@ class Envelope {
     required this.sha,
     required this.key,
     required this.at,
+    this.reaction,
   });
 
   final String mid;
@@ -29,7 +30,10 @@ class Envelope {
   final Uint8List key;
   final DateTime at;
 
-  static const _card = 'card';
+  /// 반응이면 어느 카드의 것인지([ref])와 던진 때. 카드면 null.
+  final ({String ref, DateTime at})? reaction;
+
+  static const _card = 'card', _reaction = 'reaction';
 
   Uint8List seal(Identity me, Friend to) => me.lockFor(
     to.boxPublic,
@@ -37,13 +41,17 @@ class Envelope {
       jsonEncode({
         'v': 1,
         'mid': mid,
-        'kind': _card,
+        'kind': reaction == null ? _card : _reaction,
         'from': me.uid,
         'to': to.uid,
         'blob': blob,
         'sha': encodeId(sha),
         'key': encodeId(key),
         'at': at.millisecondsSinceEpoch,
+        if (reaction case (:final ref, :final at)) ...{
+          'card': ref,
+          'thrown': at.millisecondsSinceEpoch,
+        },
       }),
     ),
   );
@@ -58,7 +66,10 @@ class Envelope {
         json['mid'] != mid) {
       throw const FormatException('Not for me');
     }
-    if (json['v'] != 1 || json['kind'] != _card) throw const NewerEnvelope();
+    final kind = json['kind'];
+    if (json['v'] != 1 || !const {_card, _reaction}.contains(kind)) {
+      throw const NewerEnvelope();
+    }
     if (json
         case {
           'blob': final String blob,
@@ -67,12 +78,20 @@ class Envelope {
           'at': final int at,
         }
         when at >= 0 && at < 1 << 50) {
+      final reaction = switch (json) {
+        _ when kind == _card => null,
+        {'card': final String ref, 'thrown': final int thrown}
+            when thrown >= 0 && thrown < 1 << 50 =>
+          (ref: ref, at: DateTime.fromMillisecondsSinceEpoch(thrown)),
+        _ => throw const FormatException('Bad reaction'),
+      };
       return Envelope(
         mid: mid,
         blob: blob,
         sha: decodeId(sha, 32),
         key: decodeId(key, 32),
         at: DateTime.fromMillisecondsSinceEpoch(at),
+        reaction: reaction,
       );
     }
     throw const FormatException('Bad envelope');

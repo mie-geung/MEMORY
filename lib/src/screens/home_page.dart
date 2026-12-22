@@ -193,7 +193,7 @@ class HomePage extends StatelessWidget {
         Semantics(
           button: true,
           selected: mine == forMine,
-          label: dot ? '$text, ${l.newPhoto}' : null,
+          label: dot ? '$text, ${forMine ? l.newReaction : l.newPhoto}' : null,
           excludeSemantics: dot,
           onTap: dot ? () => onMine(forMine) : null,
           child: GestureDetector(
@@ -242,9 +242,13 @@ class HomePage extends StatelessWidget {
                 title(
                   l.received,
                   forMine: false,
-                  dot: mine && library.received.any((c) => c.isNew),
+                  dot: mine && library.received.any(library.hasNews),
                 ),
-                title(l.mine, forMine: true),
+                title(
+                  l.mine,
+                  forMine: true,
+                  dot: !mine && library.mine.any(library.hasNews),
+                ),
               ],
             ),
           ),
@@ -269,7 +273,11 @@ class HomePage extends StatelessWidget {
     /// 끝나지 않은 일. 작은 사진에도 적는다.
     Widget? status(CardInfo card) {
       if (card.isDraft) return _Badge(l.draftBadge);
-      final sent = sentOf(library.deliveriesOf(card.id));
+      final sent = sentOf([
+        ...library.deliveriesOf(card.id),
+        for (final r in library.reactionsOf(card.id))
+          if (r.state case final state?) (uid: r.peer, state: state),
+      ]);
       if (sent.failed.isNotEmpty) return _Badge(l.notDelivered, alert: true);
       if (sent.waiting.isEmpty) return null;
       return _Badge(switch (trouble) {
@@ -291,6 +299,7 @@ class HomePage extends StatelessWidget {
 
     Widget tile(CardInfo card, double radius, {bool large = false}) {
       final who = people(card);
+      final news = library.hasNews(card);
       final badge =
           status(card) ??
           (large && who != null
@@ -299,14 +308,18 @@ class HomePage extends StatelessWidget {
                   when: card.isReceived
                       ? whenOf(context, card.createdAt)
                       : null,
-                  dot: card.isNew,
+                  dot: news,
                 )
-              : card.isNew
+              : news
               ? const _Dot()
               : null);
       return Semantics(
         button: true,
-        label: [?who, date(card), if (card.isNew) l.newPhoto].join(', '),
+        label: [
+          ?who,
+          date(card),
+          if (card.isNew) l.newPhoto else if (news) l.newReaction,
+        ].join(', '),
         child: GestureDetector(
           onTap: () => _open(context, card),
           onLongPress: () => _menu(context, card),

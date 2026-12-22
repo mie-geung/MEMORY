@@ -11,9 +11,12 @@ import '../widgets/notice.dart';
 
 /// 받은 초대. 누구인지 보여 주고, 누르면 친구가 된다.
 class AcceptPage extends StatefulWidget {
-  const AcceptPage({super.key, required this.link});
+  const AcceptPage({super.key, required this.link, this.owner});
 
   final InviteLink link;
+
+  /// 초대한 사람이 이 사람이어야 한다. 사진과 함께 온 초대를 열 때 준다.
+  final String? owner;
 
   @override
   State<AcceptPage> createState() => _AcceptPageState();
@@ -37,6 +40,9 @@ class _AcceptPageState extends State<AcceptPage> {
     setState(() => _error = null);
     try {
       final invitation = await FriendsScope.read(context).read(widget.link);
+      if (widget.owner case final owner? when owner != invitation.owner) {
+        throw const PostError(Friends.brokenInvite);
+      }
       if (mounted) setState(() => _invitation = invitation);
     } on PostError catch (e) {
       if (mounted) setState(() => _error = e);

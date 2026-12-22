@@ -202,10 +202,10 @@ class AppLocalizationsKo extends AppLocalizations {
   String get pasteLink => '받은 링크 붙여넣기';
 
   @override
-  String get linkKept => '초대 링크를 넣었어요. 이름을 정하면 이어져요.';
+  String get linkKept => '링크를 넣었어요. 이름을 정하면 이어져요.';
 
   @override
-  String get linkUnknown => 'MEMORY 초대 링크가 아니에요.';
+  String get linkUnknown => 'MEMORY 링크가 아니에요.';
 
   @override
   String get friendsEmptyTitle => '아직 친구가 없어요';
@@ -494,4 +494,111 @@ class AppLocalizationsKo extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get react => '반응';
+
+  @override
+  String reactTo(String name) {
+    return '$name에게 반응 보내기';
+  }
+
+  @override
+  String get reactionSent => '반응을 보냈어요';
+
+  @override
+  String reactionOf(String name) {
+    return '$name의 반응';
+  }
+
+  @override
+  String reactionTo(String name) {
+    return '$name에게 보낸 반응';
+  }
+
+  @override
+  String reactionNumber(int count, int number) {
+    return '반응 $count개 가운데 $number번째';
+  }
+
+  @override
+  String reactionNone(int count) {
+    return '반응 $count개. 누르면 차례로 보여요';
+  }
+
+  @override
+  String reactionFull(int count) {
+    return '한 사진에서 반응은 $count개까지예요';
+  }
+
+  @override
+  String get newReaction => '새 반응';
+
+  @override
+  String arrivedReaction(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '반응 $count개가 도착했어요',
+      one: '반응이 도착했어요',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get otherApp => '다른 앱';
+
+  @override
+  String get toOtherApp => '다른 앱으로 보내기';
+
+  @override
+  String linkShare(String link) {
+    return 'MEMORY에서 열면 사진을 뒤집고, 편지가 다시 그려지는 걸 볼 수 있어요\n$link';
+  }
+
+  @override
+  String get linkMade => '링크는 7일 동안 열려요. 사진에서 먼저 끝낼 수 있어요.';
+
+  @override
+  String linkUntil(String date) {
+    return '링크는 $date까지 열려요';
+  }
+
+  @override
+  String get endLink => '링크 끝내기';
+
+  @override
+  String get endLinkAsk => '링크를 끝낼까요?';
+
+  @override
+  String get endLinkBody => '보낸 링크로는 이제 사진을 열 수 없어요. 이미 받은 그림과 사진은 남아요.';
+
+  @override
+  String get linkEndedDone => '링크를 끝냈어요';
+
+  @override
+  String linkFrom(String name) {
+    return '$name님이 보낸 사진';
+  }
+
+  @override
+  String get linkGone => '끝난 링크예요';
+
+  @override
+  String get linkGoneBody => '7일이 지났거나, 여러 사람이 열었거나,\n보낸 사람이 끝냈어요.';
+
+  @override
+  String get linkBroken => '열 수 없는 링크예요';
+
+  @override
+  String get linkBrokenBody => '링크가 잘렸을 수 있어요.\n보낸 사람에게 다시 보내 달라고 해 주세요.';
+
+  @override
+  String get linkNewer => '앱을 업데이트해 주세요';
+
+  @override
+  String get linkNewerBody => '더 새로운 MEMORY에서 만든 사진이에요.\n업데이트하면 볼 수 있어요.';
+
+  @override
+  String get linkBlocked => '차단한 사람의 사진이에요';
 }

@@ -65,6 +65,11 @@ class FileStore {
     await write(name, await encodeJpeg(image, quality));
   }
 
+  Future<Uint8List?> readIfExists(String name) async {
+    final f = file(name);
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
   /// 다 쓴 뒤에 이름을 붙인다. 도중에 꺼져도 반쪽짜리 파일이 남지 않는다.
   Future<void> write(String name, Uint8List bytes) async {
     final temp = file('$name.tmp');
@@ -101,6 +106,10 @@ class FileStore {
   static String receivedName(String id, int number) =>
       number == 0 ? 'photo_$id.jpg' : 'got_${id}_$number.png';
 
+  /// 받은 반응에 붙인 사진의 이름. 카드와 함께 지워지게 카드의 이름을 앞에 둔다.
+  static String reactionName(String cardId, String id, int number) =>
+      'got_${cardId}x${id}_$number.png';
+
   /// 어떤 카드도 쓰지 않는 사진과 미리보기, 다 보낸 꾸러미를 지운다.
   /// 앱을 켤 때만 부른다. [outgoing]은 아직 보내야 하는 꾸러미.
   Future<void> removeUnused(
@@ -113,7 +122,7 @@ class FileStore {
       ...outgoing,
     };
     bool unused(String name) => switch (name.split('_')) {
-      ['got', final id, _] => !ids.contains(id),
+      ['got', final id, _] => !ids.contains(id.split('x').first),
       ['photo' || 'preview' || 'send', ...] => !used.contains(name),
       _ => false,
     };

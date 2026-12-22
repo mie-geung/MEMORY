@@ -43,11 +43,12 @@ class _MainPageState extends State<MainPage> {
   /// 알림을 눌러 들어왔으면 하던 일 위에 바로 보여 준다.
   bool _showArrived() {
     final mail = MailScope.read(context);
-    final cards = mail.takeArrived();
-    if (cards.isEmpty || !(_isCurrent || mail.showNow)) return false;
+    final arrivals = mail.takeArrived();
+    if (arrivals.isEmpty || !(_isCurrent || mail.showNow)) return false;
     mail.showNow = false;
-    setState(() => _mine = false);
-    Navigator.push(context, fadeRoute<void>(ArrivedPage(cards: cards)));
+    // 내 사진에 온 반응이면 내 사진을, 아니면 받은 사진을 보여 준다.
+    setState(() => _mine = !arrivals.last.card.isReceived);
+    Navigator.push(context, fadeRoute<void>(ArrivedPage(arrivals: arrivals)));
     return true;
   }
 

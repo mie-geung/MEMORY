@@ -1,23 +1,32 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/cupertino.dart'
+    show CupertinoAlertDialog, CupertinoDialogAction, showCupertinoDialog;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:intl/intl.dart';
 
+import '../data/mail_repository.dart' show CardLinkRow;
 import '../l10n/app_localizations.dart';
+import '../models/friend.dart';
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
 import '../net/post_office.dart';
 import '../render/card_assets.dart';
 import '../render/export.dart';
 import '../render/paper_flip.dart';
 import '../render/replay.dart';
 import '../render/side_painter.dart';
+import '../state/friends.dart';
 import '../state/library.dart';
 import '../state/mail.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
 import '../widgets/motion.dart';
+import '../widgets/notice.dart' show errorText;
 import '../widgets/people.dart';
 import '../widgets/photo_source.dart';
 import 'editor_page.dart';
@@ -73,6 +82,7 @@ class _ViewerPageState extends State<ViewerPage> {
           info: cards[i],
           position: '${i + 1} / ${cards.length}',
           deliveries: library.deliveriesOf(cards[i].id),
+          reactions: library.reactionsOf(cards[i].id),
           active: i == (_current ?? pages.initialPage),
         ),
       ),
@@ -80,19 +90,21 @@ class _ViewerPageState extends State<ViewerPage> {
   }
 }
 
-/// 카드의 그림 기록을 읽어 [_CardView]에 준다. 고치고 돌아오면 다시 읽는다.
+/// 카드의 그림 기록을 읽어 [CardView]에 준다. 고치고 돌아오면 다시 읽는다.
 class _CardPage extends StatefulWidget {
   const _CardPage({
     super.key,
     required this.info,
     required this.position,
     required this.deliveries,
+    required this.reactions,
     required this.active,
   });
 
   final CardInfo info;
   final String position;
   final List<Delivery> deliveries;
+  final List<Reaction> reactions;
 
   /// 지금 화면에 있는 카드. 옆 카드는 미리 만들어져도 재생하지 않는다.
   final bool active;
@@ -103,6 +115,7 @@ class _CardPage extends StatefulWidget {
 
 class _CardPageState extends State<_CardPage> {
   PhotoCard? _card;
+  List<DrawnReaction> _reactions = const [];
   bool _failed = false;
 
   @override
@@ -119,15 +132,29 @@ class _CardPageState extends State<_CardPage> {
   @override
   void didUpdateWidget(_CardPage old) {
     super.didUpdateWidget(old);
-    if (old.info.updatedAt != widget.info.updatedAt) _read();
+    // 그리는 중인 것은 여기에 보이지 않는다.
+    List<String> ids(_CardPage page) => [
+      for (final r in page.reactions)
+        if (!r.isDraft) r.id,
+    ];
+    if (old.info.updatedAt != widget.info.updatedAt ||
+        !listEquals(ids(old), ids(widget))) {
+      _read();
+    }
     if (!old.active) _markSeen();
   }
 
   Future<void> _read() async {
-    final card = await LibraryScope.read(context).open(widget.info.id);
+    final library = LibraryScope.read(context);
+    final reactions = await library.drawnReactions(widget.info.id);
+    final card = await library.open(widget.info.id);
     if (!mounted) return;
     setState(() {
       _card = card;
+      _reactions = [
+        for (final r in reactions)
+          if (!r.info.isDraft) r,
+      ];
       _failed = card == null;
     });
   }
@@ -136,10 +163,12 @@ class _CardPageState extends State<_CardPage> {
   Widget build(BuildContext context) {
     final card = _card;
     if (card != null) {
-      return _CardView(
+      return CardView(
         card: card,
         position: widget.position,
         deliveries: widget.deliveries,
+        reactions: _reactions,
+        states: {for (final r in widget.reactions) r.id: r.state},
         active: widget.active,
       );
     }
@@ -159,24 +188,39 @@ class _CardPageState extends State<_CardPage> {
   }
 }
 
-class _CardView extends StatefulWidget {
-  const _CardView({
+/// 링크로 연, 아직 모음에 넣지 않은 카드에 보일 말과 버튼.
+typedef Guest = ({String caption, VoidCallback? onAccept});
+
+/// 카드 한 장. 넘기고, 다시 그려지고, 반응을 차례로 본다.
+class CardView extends StatefulWidget {
+  const CardView({
+    super.key,
     required this.card,
-    required this.position,
-    required this.deliveries,
-    required this.active,
+    this.position = '',
+    this.deliveries = const [],
+    this.reactions = const [],
+    this.states = const {},
+    this.active = true,
+    this.guest,
   });
 
   final PhotoCard card;
   final String position;
   final List<Delivery> deliveries;
+
+  /// 던진 차례대로. 그리는 중인 것은 없다.
+  final List<DrawnReaction> reactions;
+
+  /// 내가 던진 반응이 지금 어떻게 됐는지.
+  final Map<String, DeliveryState?> states;
   final bool active;
+  final Guest? guest;
 
   @override
-  State<_CardView> createState() => _CardViewState();
+  State<CardView> createState() => _CardViewState();
 }
 
-class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
+class _CardViewState extends State<CardView> with TickerProviderStateMixin {
   final _assets = CardAssets();
   int _version = 0;
   bool _loading = false;
@@ -197,6 +241,68 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   bool _loaded = false;
   bool _saving = false;
 
+  /// 보고 있는 반응. null이면 원래 카드만 본다.
+  String? _step;
+  int get _index => widget.reactions.indexWhere((r) => r.info.id == _step);
+  Reaction? get _reaction => switch (_index) {
+    -1 => null,
+    final i => widget.reactions[i].info,
+  };
+
+  /// 화면에 그리는 카드. 반응이면 원래 카드와 앞선 반응이 아래에 깔린다.
+  late PhotoCard _shown = widget.card;
+
+  void _show(String? step) {
+    _step = step;
+    _seen.clear();
+    _stack();
+  }
+
+  void _stack() {
+    final i = _index;
+    _shown = i < 0 ? widget.card : stackAt(widget.card, widget.reactions, i);
+  }
+
+  /// 처음 볼 것. 아직 보지 않은 반응, 없으면 마지막 반응이다.
+  String? get _first {
+    final all = widget.reactions;
+    return (all.where((r) => r.info.isNew).firstOrNull ?? all.lastOrNull)
+        ?.info
+        .id;
+  }
+
+  /// 보았다고 적은 반응.
+  final _marked = <String>{};
+
+  /// 앞면에 그린 것이 없는 반응은 뒷면부터 보여 준다.
+  bool get _startsBehind =>
+      _step != null && _shown.front.isEmpty && _shown.back.isNotEmpty;
+
+  /// 원래 카드, 첫 반응, 둘째 반응… 차례로 넘긴다.
+  void _next() {
+    _finishReplay();
+    final next = _index + 1;
+    setState(() {
+      _show(
+        next < widget.reactions.length ? widget.reactions[next].info.id : null,
+      );
+      _dropSnapshots();
+    });
+    final behind = _startsBehind;
+    if (behind != (_side == CardSide.back)) {
+      _settle(_turn.value.roundToDouble() + 1);
+    } else {
+      _play();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _show(_first);
+    if (_startsBehind) _turn.value = _settled = 1;
+  }
+
   bool get _turning =>
       _turn.isAnimating ||
       (_turn.value - _turn.value.roundToDouble()).abs() > .001;
@@ -207,10 +313,13 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   /// [side]를 처음 보여 주면 다시 그린다. [again]이면 본 면도 다시 그린다.
   void _play({bool again = false}) {
     if (!_loaded || !widget.active || _turning) return;
+    if (_reaction case final reaction? when _marked.add(reaction.id)) {
+      unawaited(LibraryScope.read(context).markReactionSeen(reaction));
+    }
     final side = _side;
     if (!_seen.add(side) && !again) return;
     _dropSnapshots();
-    final plan = ReplayPlan(widget.card.items(side));
+    final plan = ReplayPlan(_shown.items(side));
     if (plan.duration == Duration.zero || _reduceMotion) {
       return _finishReplay();
     }
@@ -235,7 +344,7 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
       if (_assets[widget.card.photo] == null) {
         throw const FormatException('Photo not loaded');
       }
-      final card = widget.card;
+      final card = _shown;
       // 저장하는 사이 화면이 닫히면 _assets가 비워지므로, 두 면을 먼저 다 만든다.
       final images = await Future.wait([
         for (final side in CardSide.values) exportSide(card, side, _assets),
@@ -270,10 +379,26 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(_CardView old) {
+  void didUpdateWidget(CardView old) {
     super.didUpdateWidget(old);
-    if (!identical(old.card, widget.card)) {
+    if (!identical(old.card, widget.card) ||
+        !identical(old.reactions, widget.reactions)) {
       _finishReplay();
+      final known = {for (final r in old.reactions) r.info.id};
+      final thrown = widget.reactions
+          .where((r) => r.info.mine && !known.contains(r.info.id))
+          .firstOrNull;
+      if (thrown != null) {
+        _show(thrown.info.id);
+      } else if (_step != null && _index < 0) {
+        // 보고 있던 반응을 되돌렸다.
+        _show(_first);
+      } else {
+        _stack();
+      }
+      if (thrown != null && _startsBehind != (_side == CardSide.back)) {
+        _turn.value = _settled = _turn.value.roundToDouble() + 1;
+      }
       _dropSnapshots();
       _load();
     }
@@ -283,7 +408,11 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   }
 
   Future<void> _load() async {
-    await _assets.load(widget.card, LibraryScope.read(context).files);
+    final files = LibraryScope.read(context).files;
+    await Future.wait([
+      _assets.load(widget.card, files),
+      for (final r in widget.reactions) _assets.load(r.drawing, files),
+    ]);
     if (!mounted) return;
     _dropSnapshots();
     setState(() {
@@ -307,7 +436,7 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
         canvasSize.width;
     _finishReplay();
     // 아직 보지 않은 면은 빈 종이로 넘어와서 그려지기 시작한다.
-    final card = widget.card.copyWith(
+    final card = _shown.copyWith(
       front: _seen.contains(CardSide.front) || _reduceMotion ? null : const [],
       back: _seen.contains(CardSide.back) || _reduceMotion ? null : const [],
     );
@@ -413,20 +542,29 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
       );
     }
     if (_replay.value < 1 && plan != null) {
-      return ReplayPainter(widget.card, _side, _assets, plan, _replay);
+      return ReplayPainter(_shown, _side, _assets, plan, _replay);
     }
     // 사진을 읽는 동안 다 그려진 모습이 먼저 비치지 않게 한다.
     final card = _seen.contains(_side) || _reduceMotion
-        ? widget.card
-        : widget.card.copyWith(front: const [], back: const []);
+        ? _shown
+        : _shown.copyWith(front: const [], back: const []);
     return SidePainter(card, _side, _assets, assetsVersion: _version);
   }
 
   /// 누구와 주고받았는지와 날짜.
   String _caption(AppLocalizations l, String locale, Sent sent) {
-    final date = DateFormat.MMMd(locale).format(widget.card.createdAt);
-    if (widget.card.from case final uid?) {
-      return '${nameOf(context, uid)} · $date';
+    if (widget.guest case final guest?) return guest.caption;
+    String day(DateTime at) => DateFormat.MMMd(locale).format(at);
+    final date = day(widget.card.createdAt);
+    final reaction = _reaction;
+    if (reaction == null) {
+      if (widget.card.from case final uid?) {
+        return '${nameOf(context, uid)} · $date';
+      }
+    } else if (sent.failed.isEmpty && sent.waiting.isEmpty) {
+      final name = nameOf(context, reaction.peer);
+      final what = reaction.mine ? l.reactionTo(name) : l.reactionOf(name);
+      return '$what · ${day(reaction.at!)}';
     }
     if (sent.failed.isNotEmpty) {
       return l.notDeliveredTo(namesOf(context, sent.failed));
@@ -445,9 +583,123 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
         : '${l.toOne(namesOf(context, sent.all))} · $date';
   }
 
+  /// 반응을 던질 친구. 받은 카드면 보낸 사람, 반응을 보고 있으면 그 친구다.
+  ({String peer, String ref})? get _target {
+    if (widget.guest != null) return null;
+    final (peer, ref) = switch (_reaction) {
+      final r? => (r.peer, r.ref),
+      null => (widget.card.from, widget.card.mid),
+    };
+    if (peer == null || ref == null) return null;
+    final friend = FriendsScope.of(context).find(peer);
+    return friend?.state == FriendState.friend ? (peer: peer, ref: ref) : null;
+  }
+
+  bool _reacting = false;
+
+  /// 지금까지 주고받은 것 위에 덧그리고, 이어서 위로 던진다.
+  Future<void> _react(String peer, String ref) async {
+    if (_reacting) return;
+    final l = AppLocalizations.of(context);
+    final library = LibraryScope.read(context);
+    final mail = MailScope.read(context);
+    final before = [
+      for (final r in widget.reactions)
+        if (r.info.peer == peer) r,
+    ];
+    if (before.length >= Reaction.most) {
+      return showMessage(context, l.reactionFull(Reaction.most));
+    }
+    _reacting = true;
+    _finishReplay();
+    // 다시 그리기 시작하면 앞의 반응은 되돌릴 수 없다.
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    try {
+      final card = widget.card;
+      // 그리다 만 것이 있으면 이어서 그린다.
+      final draft = (await library.drawnReactions(card.id))
+          .where((r) => r.info.isDraft && r.info.peer == peer)
+          .firstOrNull;
+      if (!mounted) return;
+      final info = draft?.info ?? mail.newReaction(card, peer, ref);
+      PhotoCard over(PhotoCard? top) =>
+          stack(card, before, peer: peer, id: info.id, top: top);
+      final finished = await Navigator.push(
+        context,
+        fadeRoute<bool>(
+          EditorPage(
+            card: over(draft?.drawing),
+            side: _side,
+            onSave: (drawing) => library.saveReaction(info, drawing),
+          ),
+        ),
+      );
+      final drawn = (await library.drawnReactions(card.id))
+          .where((r) => r.info.id == info.id)
+          .firstOrNull;
+      if (drawn == null) return;
+      if (drawn.drawing.front.isEmpty && drawn.drawing.back.isEmpty) {
+        await library.deleteReaction(info.id);
+        return;
+      }
+      if (finished != true || !mounted) return;
+      await sendCard(
+        context,
+        card.info,
+        reaction: (info: info, drawing: over(drawn.drawing)),
+      );
+    } finally {
+      _reacting = false;
+    }
+  }
+
+  Future<void> _endLinks(List<CardLinkRow> links) async {
+    final l = AppLocalizations.of(context);
+    final mail = MailScope.read(context);
+    final end = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (context) => CupertinoAlertDialog(
+        title: Text(l.endLinkAsk),
+        content: Text(l.endLinkBody),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l.cancel),
+          ),
+          CupertinoDialogAction(
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l.endLink),
+          ),
+        ],
+      ),
+    );
+    if (end != true) return;
+    try {
+      for (final link in links) {
+        await mail.links.end(link);
+      }
+      if (mounted) showMessage(context, l.linkEndedDone);
+    } on PostError catch (e) {
+      if (mounted) showMessage(context, errorText(l, e));
+    }
+  }
+
   Widget _overlay(AppLocalizations l, String locale, bool onPhoto) {
     final color = onPhoto ? MemoryColors.card : MemoryColors.ink;
-    final sent = sentOf(widget.deliveries);
+    final reaction = _reaction;
+    final sent = sentOf(switch (reaction) {
+      null => widget.deliveries,
+      Reaction(:final id, :final peer) => [
+        if (widget.states[id] case final state?) (uid: peer, state: state),
+      ],
+    });
+    final to = _target;
+    final guest = widget.guest;
+    final mine = !widget.card.isReceived && guest == null;
+    final links = !mine
+        ? const <CardLinkRow>[]
+        : LibraryScope.of(context).linksOf(widget.card.id, DateTime.now());
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: onPhoto && cardFills(context)
           ? SystemUiOverlayStyle.light
@@ -481,75 +733,188 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
                     ),
                   ],
                 ),
-                const Spacer(),
-                if (onPhoto)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                    child: Text(
-                      _caption(l, locale, sent),
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: color),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      if (sent.failed.isNotEmpty)
-                        PillButton(
-                          light: true,
-                          label: l.sendAgain,
-                          onTap: () =>
-                              MailScope.read(context).retry(widget.card.id),
-                        )
-                      else if (!widget.card.isReceived)
-                        PillButton(
-                          light: true,
-                          label: l.send,
-                          onTap: () {
-                            _finishReplay();
-                            sendCard(context, widget.card.info);
-                          },
-                        ),
-                      PillButton(
-                        light: true,
-                        label: onPhoto ? l.back : l.front,
-                        onTap: () => _settle(_turn.value.roundToDouble() + 1),
-                      ),
-                      // 보낸 사진을 고치면 친구가 받은 것과 달라진다.
-                      if (!widget.card.isReceived && sent.all.isEmpty)
-                        PillButton(
-                          light: true,
-                          label: l.edit,
-                          onTap: () {
-                            _finishReplay();
-                            Navigator.push(
-                              context,
-                              fadeRoute<void>(
-                                EditorPage(card: widget.card, side: _side),
+                // 글씨가 아주 크면 버튼이 위로 넘치므로 밀어서 본다.
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: SingleChildScrollView(
+                      reverse: true,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (widget.reactions.isNotEmpty)
+                            _ReactionDots(
+                              count: widget.reactions.length,
+                              index: _index,
+                              color: color,
+                              onTap: _next,
+                            ),
+                          if (onPhoto || reaction != null || guest != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                              child: Text(
+                                [
+                                  _caption(l, locale, sent),
+                                  if (links.lastOrNull case final link?)
+                                    l.linkUntil(
+                                      DateFormat.MMMd(locale)
+                                          .format(link.expiresAt),
+                                    ),
+                                ].join('\n'),
+                                maxLines: 4,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, color: color),
                               ),
-                            );
-                          },
-                        ),
-                      if (widget.card
-                          .items(_side)
-                          .any((i) => i is! UnknownItem))
-                        PillButton(
-                          light: true,
-                          label: l.replay,
-                          onTap: () => _play(again: true),
-                        ),
-                      PillButton(light: true, label: l.save, onTap: _save),
-                    ],
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (guest?.onAccept case final accept?)
+                                  PillButton(
+                                    light: true,
+                                    label: l.accept,
+                                    onTap: accept,
+                                  ),
+                                if (to != null)
+                                  PillButton(
+                                    light: true,
+                                    label: l.react,
+                                    onTap: () => _react(to.peer, to.ref),
+                                  ),
+                                if (sent.failed.isNotEmpty)
+                                  PillButton(
+                                    light: true,
+                                    label: l.sendAgain,
+                                    onTap: () =>
+                                        MailScope.read(context)
+                                            .retry(widget.card.id),
+                                  )
+                                else if (mine)
+                                  PillButton(
+                                    light: true,
+                                    label: l.send,
+                                    onTap: () {
+                                      _finishReplay();
+                                      sendCard(context, widget.card.info);
+                                    },
+                                  ),
+                                PillButton(
+                                  light: true,
+                                  label: onPhoto ? l.back : l.front,
+                                  onTap: () =>
+                                      _settle(_turn.value.roundToDouble() + 1),
+                                ),
+                                // 보낸 사진을 고치면 친구가 받은 것과 달라진다.
+                                if (mine &&
+                                    widget.deliveries.isEmpty &&
+                                    widget.reactions.isEmpty &&
+                                    links.isEmpty)
+                                  PillButton(
+                                    light: true,
+                                    label: l.edit,
+                                    onTap: () {
+                                      _finishReplay();
+                                      Navigator.push(
+                                        context,
+                                        fadeRoute<void>(
+                                          EditorPage(
+                                            card: widget.card,
+                                            side: _side,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                if (_shown
+                                    .items(_side)
+                                    .any((i) => i is! UnknownItem))
+                                  PillButton(
+                                    light: true,
+                                    label: l.replay,
+                                    onTap: () => _play(again: true),
+                                  ),
+                                PillButton(
+                                  light: true,
+                                  label: l.save,
+                                  onTap: _save,
+                                ),
+                                if (links.isNotEmpty)
+                                  PillButton(
+                                    light: true,
+                                    label: l.endLink,
+                                    onTap: () => _endLinks(links),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// 반응의 수만큼 놓인 작은 점. 누르면 다음 반응으로 넘어간다.
+class _ReactionDots extends StatelessWidget {
+  const _ReactionDots({
+    required this.count,
+    required this.index,
+    required this.color,
+    required this.onTap,
+  });
+
+  final int count;
+
+  /// 보고 있는 반응. 원래 사진이면 -1.
+  final int index;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Semantics(
+      button: true,
+      label: index < 0
+          ? l.reactionNone(count)
+          : l.reactionNumber(count, index + 1),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 88),
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          // 많으면 줄어들어 한 줄에 들어간다.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              children: [
+                for (var i = 0; i < count; i++)
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(right: 7),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: i == index ? color : color.withValues(alpha: .4),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

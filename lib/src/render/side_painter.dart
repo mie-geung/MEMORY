@@ -208,12 +208,19 @@ void paintSide(
     }
   }
   final items = card.items(side);
+  final under = card.under[side] ?? const [];
   if (focusId == null) {
+    for (final item in under) {
+      _paintItem(canvas, item, assets);
+    }
     for (var i = 0; i < items.length; i++) {
       _paintItem(canvas, items[i], assets, progressOf?.call(i) ?? 1);
     }
   } else {
     canvas.saveLayer(bounds, Paint()..color = const Color(0x59000000));
+    for (final item in under) {
+      _paintItem(canvas, item, assets);
+    }
     for (final item in items) {
       if (item.id != focusId) _paintItem(canvas, item, assets);
     }

@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
+import '../state/library.dart';
+import '../state/mail.dart' show Arrival;
 import '../theme/memory_colors.dart';
 import '../theme/memory_text.dart';
 import '../widgets/card_thumb.dart';
@@ -13,10 +16,10 @@ import 'viewer_page.dart';
 
 /// 사진이 도착한 순간. 여러 장이 함께 와도 한 번만 알린다.
 class ArrivedPage extends StatefulWidget {
-  const ArrivedPage({super.key, required this.cards});
+  const ArrivedPage({super.key, required this.arrivals});
 
   /// 하나 이상.
-  final List<CardInfo> cards;
+  final List<Arrival> arrivals;
 
   @override
   State<ArrivedPage> createState() => _ArrivedPageState();
@@ -37,9 +40,28 @@ class _ArrivedPageState extends State<ArrivedPage>
   );
   bool _felt = false;
 
+  /// 마지막에 온 것을 보여 준다.
+  late final Arrival _newest = widget.arrivals.reduce(
+    (a, b) => _when(b).isBefore(_when(a)) ? a : b,
+  );
+  static DateTime _when(Arrival a) => a.reaction?.at ?? a.card.createdAt;
+
+  /// 반응이면 원래 사진 위에 겹친 모습.
+  PhotoCard? _drawing;
+
+  Future<void> _draw(Reaction reaction) async {
+    final library = LibraryScope.read(context);
+    final card = await library.open(reaction.cardId);
+    final all = await library.drawnReactions(reaction.cardId);
+    final i = all.indexWhere((r) => r.info.id == reaction.id);
+    if (!mounted || card == null || i < 0) return;
+    setState(() => _drawing = stackAt(card, all, i));
+  }
+
   @override
   void initState() {
     super.initState();
+    if (_newest.reaction case final reaction?) _draw(reaction);
     // 앞의 화면이 사라지는 동안 날아오기 시작한다.
     _motion.forward();
   }
@@ -117,10 +139,13 @@ class _ArrivedPageState extends State<ArrivedPage>
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final cards = widget.cards;
-    final newest = cards.reduce(
-      (a, b) => a.createdAt.isAfter(b.createdAt) ? a : b,
-    );
+    final reacted = _newest.reaction != null;
+    // 사진과 반응이 함께 왔으면 보여 주는 쪽만 센다. 나머지는 홈의 점이 알린다.
+    final same = [
+      for (final a in widget.arrivals)
+        if ((a.reaction != null) == reacted) a,
+    ];
+    final newest = _newest.card;
     return Scaffold(
       body: SafeArea(
         minimum: const EdgeInsets.only(bottom: 24),
@@ -134,7 +159,9 @@ class _ArrivedPageState extends State<ArrivedPage>
                 _later(
                   Text(
                     l.arrivedFrom(
-                      namesOf(context, [for (final c in cards) c.from!]),
+                      namesOf(context, [
+                        for (final a in same) a.reaction?.peer ?? a.card.from!,
+                      ]),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -147,7 +174,9 @@ class _ArrivedPageState extends State<ArrivedPage>
                 const SizedBox(height: 6),
                 _later(
                   Text(
-                    l.arrived(cards.length),
+                    reacted
+                        ? l.arrivedReaction(same.length)
+                        : l.arrived(same.length),
                     textAlign: TextAlign.center,
                     style: MemoryText.title,
                   ),
@@ -164,7 +193,11 @@ class _ArrivedPageState extends State<ArrivedPage>
                             animation: _motion,
                             builder: _fly,
                             child: RepaintBoundary(
-                              child: CardThumb(card: newest, radius: 28),
+                              child: CardThumb(
+                                card: newest,
+                                radius: 28,
+                                drawing: _drawing,
+                              ),
                             ),
                           ),
                         ),

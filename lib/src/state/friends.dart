@@ -142,6 +142,16 @@ class Friends extends ChangeNotifier {
   Future<void> setShared(Invite invite, {required bool shared}) =>
       _repository.setShared(invite.link.id, shared: shared);
 
+  /// 앱 밖으로 보내는 사진에 넣는 소개. 얼굴 사진은 넣지 않는다.
+  Uint8List introduce(Uint8List secret, String use) => Intro(
+    name: _me!.name,
+    signPublic: _identity.signPublic,
+    boxPublic: _identity.boxPublic,
+  ).seal(_identity, secret, use);
+
+  /// 초대를 잊는다. 그 뒤에 수락한 사람은 친구가 되지 않는다.
+  Future<void> dropInvite(String id) => _repository.deleteInvite(id);
+
   /// 받은 초대를 연다. 열 수 없는 까닭은 [PostError]로 알려 준다.
   Future<Invitation> read(InviteLink link) async {
     final answer = await office.send('GET', '/v1/invites/${link.id}');

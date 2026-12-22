@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 
 import 'data/background_time.dart';
 import 'l10n/app_localizations.dart';
-import 'models/friend.dart';
+import 'models/memory_link.dart';
 import 'net/post_office.dart';
-import 'screens/accept_page.dart';
+import 'screens/link_page.dart';
 import 'screens/main_page.dart';
 import 'screens/start_page.dart';
 import 'state/friends.dart';
@@ -46,7 +46,7 @@ class MemoryApp extends StatelessWidget {
   );
 }
 
-/// 이름을 정했는지에 따라 첫 화면을 고르고, 초대 링크를 받아 연다.
+/// 이름을 정했는지에 따라 첫 화면을 고르고, 받은 링크를 연다.
 class _Root extends StatefulWidget {
   const _Root({required this.links});
 
@@ -62,10 +62,10 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   late final Mail _mail = MailScope.read(context);
   StreamSubscription<Uri>? _links;
 
-  /// 이름을 정하기 전에 받은 초대.
-  InviteLink? _waiting;
+  /// 이름을 정하기 전에 받은 링크.
+  MemoryLink? _waiting;
 
-  /// 지금 화면에 열려 있는 초대. 같은 링크를 두 번 눌러도 한 번만 연다.
+  /// 지금 화면에 열려 있는 링크. 같은 링크를 두 번 눌러도 한 번만 연다.
   String? _open;
 
   @override
@@ -73,7 +73,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _links = widget.links.listen((uri) {
-      final link = InviteLink.find('$uri', _friends.server);
+      final link = MemoryLink.find('$uri', _friends.server);
       if (link != null) {
         _onLink(link);
       } else if (mounted) {
@@ -134,11 +134,11 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _onLink(InviteLink link) async {
+  Future<void> _onLink(MemoryLink link) async {
     if (!_friends.ready) return setState(() => _waiting = link);
     if (_open == link.id) return;
     _open = link.id;
-    await Navigator.push(context, fadeRoute<void>(AcceptPage(link: link)));
+    await Navigator.push(context, fadeRoute<void>(pageOf(link)));
     if (_open == link.id) _open = null;
   }
 

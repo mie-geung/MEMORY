@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../l10n/app_localizations.dart';
-import '../models/friend.dart';
+import '../models/memory_link.dart';
 import '../state/friends.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
 import '../widgets/paste_link.dart';
 
-/// 친구의 QR을 찍는다. 찾은 초대를 돌려주며 닫힌다.
+/// 친구의 QR을 찍는다. 찾은 링크를 돌려주며 닫힌다.
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
 
@@ -20,7 +20,7 @@ class ScanPage extends StatefulWidget {
 class _ScanPageState extends State<ScanPage> {
   bool _found = false;
 
-  void _done(InviteLink link) {
+  void _done(MemoryLink link) {
     if (_found) return;
     _found = true;
     closePage(context, link);
@@ -29,7 +29,7 @@ class _ScanPageState extends State<ScanPage> {
   void _onDetect(BarcodeCapture capture) {
     final server = FriendsScope.read(context).server;
     for (final code in capture.barcodes) {
-      if (InviteLink.find(code.rawValue ?? '', server) case final link?) {
+      if (MemoryLink.find(code.rawValue ?? '', server) case final link?) {
         return _done(link);
       }
     }

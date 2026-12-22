@@ -18,6 +18,7 @@ import 'package:memory/src/data/friend_repository.dart';
 import 'package:memory/src/data/mail_repository.dart';
 import 'package:memory/src/models/friend.dart';
 import 'package:memory/src/models/photo_card.dart';
+import 'package:memory/src/models/reaction.dart';
 import 'package:memory/src/screens/arrived_page.dart';
 import 'package:memory/src/screens/editor_page.dart';
 import 'package:memory/src/screens/send_page.dart';
@@ -37,6 +38,7 @@ class _Post {
   final _blobs = <String, Uint8List>{};
   final _inbox = <String, List<Map<String, Object?>>>{};
   final sent = <String>[];
+  final links = <String, String>{};
   bool offline = false;
 
   /// 새 꾸러미를 이 오류로 거절한다.
@@ -61,6 +63,27 @@ class _Post {
         _blobs[rest.single] = r.bodyBytes;
       case ('GET', 'blobs'):
         return http.Response.bytes(_blobs[rest.single]!, 200);
+      case ('POST', 'links'):
+        final id = encodeId(Uint8List(16)..[0] = ++_count);
+        links[id] = (jsonDecode(r.body) as Map)['blob'] as String;
+        final end = DateTime.now().add(const Duration(days: 7));
+        return json({
+          'id': id,
+          'expires_at': end.millisecondsSinceEpoch ~/ 1000,
+        });
+      case ('DELETE', 'links'):
+        links.remove(rest.single);
+      case ('GET', 'links'):
+        final blob = links[rest.first];
+        return blob == null
+            ? http.Response(jsonEncode({'error': 'ended'}), 410)
+            : http.Response.bytes(_blobs[blob]!, 200);
+      case ('POST', 'invites'):
+        final end = DateTime.now().add(const Duration(days: 7));
+        return json({
+          'id': encodeId(Uint8List(16)..[0] = ++_count),
+          'expires_at': end.millisecondsSinceEpoch ~/ 1000,
+        });
       case ('POST', 'messages'):
         final body = jsonDecode(r.body) as Map<String, dynamic>;
         final blob = body['blob'] as String;
@@ -207,6 +230,7 @@ void main() {
     Locale locale = const Locale('ko'),
     Size size = const Size(1179, 2556),
     double ratio = 3,
+    Stream<Uri> links = const Stream.empty(),
   }) async {
     tester.view
       ..physicalSize = size
@@ -220,6 +244,7 @@ void main() {
         library: me.library,
         friends: me.friends,
         mail: me.mail,
+        links: links,
       ),
     );
     await settle(tester);
@@ -778,6 +803,229 @@ void main() {
     });
   });
 
+  group('반응', () {
+    /// 받은 사진을 크게 연다.
+    Future<void> receive(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await minji.throwTo(me);
+        await me.mail.sync();
+      });
+      me.mail.takeArrived();
+      await show(tester);
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+    }
+
+    Future<void> scribble(WidgetTester tester) async {
+      await tester.drag(find.byType(EditorCanvas), const Offset(60, 60));
+      await settle(tester);
+    }
+
+    /// 민지가 받은 반응 위에 다시 그려 던진다.
+    Future<void> answer(WidgetTester tester) => tester.runAsync(() async {
+      await minji.mail.sync();
+      final card = minji.library.mine.single;
+      final last = minji.library.reactionsOf(card.id).last;
+      final r = minji.mail.newReaction(card, me.uid, last.ref);
+      final drawn = await minji.library.drawnReactions(card.id);
+      await minji.library.saveReaction(r, drawn.last.drawing);
+      await minji.mail.sendReaction(r);
+      await minji.mail.flush();
+      await me.mail.sync();
+    });
+
+    testWidgets('받은 사진에 덧그려 그 친구에게만 던지고, 답이 오면 차례로 본다', (tester) async {
+      await receive(tester);
+      await tap(tester, '반응');
+      expect(find.byType(EditorPage), findsOneWidget);
+      await scribble(tester);
+      await tap(tester, '완료');
+      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+      expect(find.text('다른 앱'), findsNothing);
+      await swipeUp(tester);
+      expect(find.text('반응을 보냈어요'), findsOneWidget);
+      expect(find.byType(ViewerPage), findsOneWidget);
+      expect(find.bySemanticsLabel('반응 1개 가운데 1번째'), findsOneWidget);
+
+      await skip(tester, 7);
+      await settle(tester);
+      expect(find.textContaining('민지에게 보낸 반응'), findsOneWidget);
+      await answer(tester);
+      await settle(tester);
+      // 보던 것은 그대로 두고 점만 는다.
+      expect(find.bySemanticsLabel('반응 2개 가운데 1번째'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('반응 2개 가운데 1번째'));
+      await settle(tester);
+      expect(find.textContaining('민지의 반응'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('반응 2개 가운데 2번째'));
+      await settle(tester);
+      expect(find.bySemanticsLabel(RegExp('반응 2개. 누르면')), findsOneWidget);
+      expect(
+        me.library
+            .reactionsOf(me.library.received.single.id)
+            .any((r) => r.isNew),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('아무것도 그리지 않으면 보내지 않고, 닫으면 그리던 것이 남는다', (tester) async {
+      await receive(tester);
+      final id = me.library.received.single.id;
+      await tap(tester, '반응');
+      await tap(tester, '완료');
+      expect(find.byType(SendPage), findsNothing);
+      expect(me.library.reactionsOf(id), isEmpty);
+
+      await tap(tester, '반응');
+      await scribble(tester);
+      await tap(tester, '닫기');
+      expect(me.library.reactionsOf(id).single.isDraft, isTrue);
+      expect(find.byType(ViewerPage), findsOneWidget);
+      // 이어서 그린다.
+      await tap(tester, '반응');
+      await tap(tester, '완료');
+      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+      await tap(tester, '닫기');
+      expect(me.library.reactionsOf(id).single.isDraft, isTrue);
+    });
+
+    testWidgets('되돌리면 보던 화면에서 사라지고 다시 던질 수 있다', (tester) async {
+      await receive(tester);
+      await tap(tester, '반응');
+      await scribble(tester);
+      await tap(tester, '완료');
+      await swipeUp(tester);
+      await tap(tester, '되돌리기');
+      expect(find.bySemanticsLabel(RegExp('반응 1개')), findsNothing);
+      expect(find.textContaining('민지 ·'), findsOneWidget);
+      await tap(tester, '반응');
+      await tap(tester, '완료');
+      expect(find.text('민지에게 반응 보내기'), findsOneWidget);
+    });
+
+    testWidgets('내 사진에 온 반응은 도착 화면으로 알리고, 열면 새것부터 보인다', (tester) async {
+      await receive(tester);
+      await tap(tester, '반응');
+      await scribble(tester);
+      await tap(tester, '완료');
+      await swipeUp(tester);
+      await tap(tester, '닫기');
+      await skip(tester, 7);
+      await settle(tester);
+      await answer(tester);
+      await settle(tester);
+      expect(find.text('반응이 도착했어요'), findsOneWidget);
+      await tap(tester, '나중에');
+      expect(find.bySemanticsLabel(RegExp('새 반응')), findsWidgets);
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+      expect(find.bySemanticsLabel('반응 2개 가운데 2번째'), findsOneWidget);
+      expect(find.textContaining('민지의 반응'), findsOneWidget);
+      await tap(tester, '닫기');
+      expect(find.bySemanticsLabel(RegExp('새 반응')), findsNothing);
+    });
+  });
+
+  group('앱 밖으로', () {
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    late List<Map<Object?, Object?>> shared;
+    late String result;
+
+    setUp(() {
+      shared = [];
+      result = 'com.kakao.talk';
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger
+        ..setMockMethodCallHandler(channel, (call) async {
+          shared.add(call.arguments as Map<Object?, Object?>);
+          return result;
+        })
+        ..setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (_) async => root.path,
+        );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    });
+
+    Future<void> openMine(WidgetTester tester) async {
+      await tester.runAsync(me.card);
+      await show(tester);
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+    }
+
+    testWidgets('그림과 링크를 보내고, 사진에서 링크를 끝낸다', (tester) async {
+      await openMine(tester);
+      await tap(tester, '보내기');
+      await tap(tester, '다른 앱');
+      await settle(tester);
+      expect(shared, hasLength(1));
+      expect(shared.single['paths'], hasLength(1), reason: '뒷면이 비어 있다');
+      expect(shared.single['text'], contains('/l/${post.links.keys.single}#'));
+      expect(find.byType(SendPage), findsNothing);
+      expect(find.textContaining('7일 동안 열려요'), findsOneWidget);
+      expect(find.text('꾸미기'), findsNothing, reason: '이미 보낸 사진이다');
+
+      await skip(tester, 5); // 알림이 버튼을 가린다.
+      await settle(tester);
+      await tap(tester, '링크 끝내기');
+      expect(find.text('링크를 끝낼까요?'), findsOneWidget);
+      await tap(tester, '링크 끝내기');
+      expect(post.links, isEmpty);
+      expect(find.text('링크를 끝냈어요'), findsOneWidget);
+      expect(find.text('링크 끝내기'), findsNothing);
+    });
+
+    testWidgets('인터넷이 없으면 알리고, 공유 창을 닫으면 그대로 남는다', (tester) async {
+      await openMine(tester);
+      await tap(tester, '보내기');
+      post.offline = true;
+      await tap(tester, '다른 앱');
+      await settle(tester);
+      expect(shared, isEmpty);
+      expect(find.byType(SnackBar), findsOneWidget);
+      post.offline = false;
+      result = '';
+      await tap(tester, '다른 앱');
+      await settle(tester);
+      expect(shared, hasLength(1));
+      expect(find.byType(SendPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('링크로 연 사진은 친구가 아니어도 넘겨 볼 수 있다', (tester) async {
+      final link = (await tester.runAsync(() async {
+        final card = (await junho.library.open((await junho.card()).id))!;
+        return junho.mail.links.create(card);
+      }))!;
+      final links = StreamController<Uri>();
+      addTearDown(links.close);
+      await show(tester, links: links.stream);
+      links.add(link.on(me.friends.server));
+      await settle(tester);
+      expect(find.text('junho님이 보낸 사진'), findsOneWidget);
+      expect(find.text('친구 되기'), findsOneWidget);
+      expect(find.text('반응'), findsNothing);
+      expect(find.text('꾸미기'), findsNothing);
+      expect(find.text('보내기'), findsNothing);
+      await tap(tester, '뒷면');
+      expect(tester.takeException(), isNull);
+      await tap(tester, '닫기');
+      expect(me.library.cards, isEmpty);
+
+      post.links.clear();
+      links.add(link.on(me.friends.server));
+      await settle(tester);
+      expect(find.text('끝난 링크예요'), findsOneWidget);
+      await tap(tester, '닫기');
+      links.add(Uri.parse('memory://l/${link.id}#abc'));
+      await settle(tester);
+      expect(find.text('열 수 없는 링크예요'), findsOneWidget);
+    });
+  });
+
   testWidgets('꾸미는 중에 사진이 와도 방해하지 않고, 홈에서 점으로 알린다', (tester) async {
     await tester.runAsync(() => me.card(draft: true));
     await show(tester);
@@ -830,6 +1078,51 @@ void main() {
       await settle(tester);
       expect(photo, findsOneWidget);
       expect(tester.getSize(photo).height, greaterThan(100));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('작은 휴대폰에서 반응과 링크가 있어도 넘치지 않는다 ($locale)', (tester) async {
+      final ko = locale.languageCode == 'ko';
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.runAsync(() async {
+        await me.throwTo(minji);
+        final info = me.library.mine.single;
+        final card = (await me.library.open(info.id))!;
+        final mid = (await me.db.query('deliveries')).single['mid']! as String;
+        for (var i = 0; i < 50; i++) {
+          await me.library.saveReaction(
+            Reaction(
+              id: 'r$i',
+              cardId: info.id,
+              peer: minji.uid,
+              mine: false,
+              ref: mid,
+              at: DateTime.now().add(Duration(seconds: i)),
+              seenAt: DateTime.now(),
+            ),
+            card.copyWith(
+              front: const [
+                TextItem(
+                  1,
+                  text: 'a',
+                  color: Color(0xFF111111),
+                  center: Offset(90, 90),
+                ),
+              ],
+            ),
+          );
+        }
+        await me.mail.links.create(card);
+      });
+      await show(tester, locale: locale, size: const Size(320, 568), ratio: 1);
+      await tap(tester, ko ? '내 사진' : 'Mine');
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+      expect(find.text(ko ? '링크 끝내기' : 'End link'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tap(tester, ko ? '반응' : 'React');
+      expect(find.byType(EditorPage), findsNothing, reason: '50개를 다 썼다');
       expect(tester.takeException(), isNull);
     });
   }

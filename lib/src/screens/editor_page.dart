@@ -25,10 +25,18 @@ import 'viewer_page.dart' show PhotoShade;
 /// 꾸미기. 앞면과 뒷면 모두 아무 데나 쓴다. 바뀔 때마다 저절로 저장한다.
 /// 쓰던 카드를 '완료'로 닫으면 true를 돌려준다.
 class EditorPage extends StatefulWidget {
-  const EditorPage({super.key, required this.card, this.side = CardSide.front});
+  const EditorPage({
+    super.key,
+    required this.card,
+    this.side = CardSide.front,
+    this.onSave,
+  });
 
   final PhotoCard card;
   final CardSide side;
+
+  /// 반응처럼 카드가 아닌 것을 그릴 때 적는 곳. 없으면 카드로 저장한다.
+  final Future<void> Function(PhotoCard drawing)? onSave;
 
   @override
   State<EditorPage> createState() => _EditorPageState();
@@ -98,7 +106,7 @@ class _EditorPageState extends State<EditorPage>
     while (!identical(_typed ?? _c.card, _saved)) {
       final card = _typed ?? _c.card;
       try {
-        await _library.save(card);
+        await (widget.onSave ?? _library.save)(card);
         _saved = card;
       } on Exception {
         if (mounted) {
@@ -126,7 +134,7 @@ class _EditorPageState extends State<EditorPage>
       if (leave) closePage(context);
       return;
     }
-    if (!identical(_c.card, widget.card)) {
+    if (!identical(_c.card, widget.card) && widget.onSave == null) {
       unawaited(_library.writePreview(_c.card, _assets));
     }
     closePage(context, finished);

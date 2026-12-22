@@ -3,6 +3,7 @@ import 'dart:ui' show Size;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
 import 'mail_repository.dart';
 
 /// 지운 카드와 보낸 기록. 표 이름마다 지우기 전의 줄이 있다.
@@ -25,6 +26,7 @@ class CardRepository {
         'is_draft',
         'peer',
         'seen_at',
+        'mid',
       ],
       orderBy: 'created_at DESC, id DESC',
     ))
@@ -56,6 +58,7 @@ class CardRepository {
       ('cards', 'id'),
       ('outbox', 'card_id'),
       ('deliveries', 'card_id'),
+      ('reactions', 'card_id'),
     ]) {
       deleted[table] = await txn.query(
         table,
@@ -94,6 +97,74 @@ class CardRepository {
         uid: r['uid']! as String,
         state: DeliveryState.values.byName(r['state']! as String),
       ));
+    }
+    return all;
+  }
+
+  /// 카드마다 주고받은 반응. 던진 차례대로이고, 그리는 중인 것은 맨 뒤다.
+  Future<Map<String, List<Reaction>>> reactions() async {
+    final all = <String, List<Reaction>>{};
+    for (final r in await _db.query(
+      'reactions',
+      columns: _reactionColumns,
+      orderBy: 'at IS NULL, at, id',
+    )) {
+      (all[r['card_id']! as String] ??= []).add(Reaction.fromRow(r));
+    }
+    return all;
+  }
+
+  static const _reactionColumns = [
+    'id',
+    'card_id',
+    'peer',
+    'mine',
+    'ref',
+    'at',
+    'seen_at',
+    'state',
+  ];
+
+  /// 그림까지 읽는다. 깨진 것은 빼고 준다.
+  Future<List<DrawnReaction>> drawnReactions(String cardId) async {
+    final all = <DrawnReaction>[];
+    for (final r in await _db.rawQuery(
+      'SELECT r.*, c.photo, c.created_at FROM reactions r '
+      'JOIN cards c ON c.id = r.card_id WHERE r.card_id = ? '
+      'ORDER BY r.at IS NULL, r.at, r.id',
+      [cardId],
+    )) {
+      try {
+        all.add(MailRepository.drawnReaction(r));
+      } on FormatException {
+        // 나머지는 볼 수 있게 이것만 뺀다.
+      }
+    }
+    return all;
+  }
+
+  Future<void> saveReaction(Reaction r, PhotoCard drawing) => _db.insert(
+    'reactions',
+    r.toRow(drawing),
+    conflictAlgorithm: ConflictAlgorithm.replace,
+  );
+
+  Future<void> deleteReaction(String id) =>
+      _db.delete('reactions', where: 'id = ?', whereArgs: [id]);
+
+  Future<void> setReactionSeen(String id, DateTime at) => _db.update(
+    'reactions',
+    {'seen_at': at.millisecondsSinceEpoch},
+    where: 'id = ? AND seen_at IS NULL',
+    whereArgs: [id],
+  );
+
+  /// 아직 끝나지 않은 링크. 카드 번호마다 있다.
+  Future<Map<String, List<CardLinkRow>>> links() async {
+    final all = <String, List<CardLinkRow>>{};
+    for (final r in await _db.query('links', orderBy: 'expires_at')) {
+      final link = MailRepository.linkOf(r);
+      (all[link.cardId] ??= []).add(link);
     }
     return all;
   }

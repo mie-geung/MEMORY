@@ -17,6 +17,7 @@ class TooBig implements Exception {
 ///
 /// 목록 길이(4바이트) + 목록(JSON) + 파일들. 파일은 이름 없이 순서로만 가리키고,
 /// 이름은 받는 쪽이 새로 짓는다. 0번이 사진이고 나머지는 오려 붙인 사진이다.
+/// 반응에는 사진이 없어서 1번부터 있다.
 abstract final class CardPackage {
   static const formatVersion = 1;
 
@@ -35,17 +36,22 @@ abstract final class CardPackage {
   /// [read]는 파일 이름으로 내용을 읽는다. 없는 오린 사진은 빼고 보낸다.
   static Future<Uint8List> pack(
     PhotoCard card,
-    Future<Uint8List?> Function(String file) read,
-  ) async {
+    Future<Uint8List?> Function(String file) read, {
+    bool withPhoto = true,
+  }) async {
     _checkItems(card.front, card.back);
-    final photo = await read(card.photo);
-    if (photo == null) throw const FormatException('No photo');
-    final files = [photo];
+    final files = <Uint8List>[];
+    if (withPhoto) {
+      files.add(
+        await read(card.photo) ?? (throw const FormatException('No photo')),
+      );
+    }
+    final first = withPhoto ? 0 : 1;
     final numbers = <String, int?>{};
     for (final item in [...card.front, ...card.back]) {
       if (item is! StickerItem || numbers.containsKey(item.file)) continue;
       final bytes = await read(item.file);
-      numbers[item.file] = bytes == null ? null : files.length;
+      numbers[item.file] = bytes == null ? null : files.length + first;
       if (bytes != null) files.add(bytes);
     }
     await _checkImages(files);
@@ -94,7 +100,9 @@ abstract final class CardPackage {
     required String id,
     required DateTime at,
     required String from,
+    required String mid,
     required String Function(int number) nameOf,
+    bool withPhoto = true,
   }) async {
     if (bytes.length < 4) throw const FormatException('Too short');
     final length = ByteData.sublistView(bytes).getUint32(0);
@@ -102,7 +110,7 @@ abstract final class CardPackage {
       throw const FormatException('Bad list size');
     }
     final list = Uint8List.sublistView(bytes, 4, 4 + length);
-    _checkDepth(list);
+    checkDepth(list);
     final json = jsonDecode(utf8.decode(list));
     if (json case {'v': final int v} when v > formatVersion) {
       throw const NewerEnvelope();
@@ -111,7 +119,9 @@ abstract final class CardPackage {
       throw const FormatException('Unknown package');
     }
     final sizes = json['files'];
-    if (sizes is! List || sizes.isEmpty || sizes.length > _maxItems * 2 + 1) {
+    if (sizes is! List ||
+        withPhoto && sizes.isEmpty ||
+        sizes.length > _maxItems * 2 + 1) {
       throw const FormatException('Bad files');
     }
     final files = <Uint8List>[];
@@ -123,22 +133,25 @@ abstract final class CardPackage {
       files.add(Uint8List.sublistView(bytes, start, start += size));
     }
     if (start != bytes.length) throw const FormatException('Extra bytes');
-    if (files.first case [0xFF, 0xD8, ...]) {
-      await _checkImages(files, broken: const FormatException('Bad images'));
-    } else {
-      throw const FormatException('Photo is not a JPEG');
+    if (withPhoto) {
+      if (files.first case [0xFF, 0xD8, ...]) {
+      } else {
+        throw const FormatException('Photo is not a JPEG');
+      }
     }
+    await _checkImages(files, broken: const FormatException('Bad images'));
 
-    final used = {nameOf(0): files.first};
+    final first = withPhoto ? 0 : 1;
+    final used = {if (withPhoto) nameOf(0): files.first};
     (List<CardItem>, Map<String, Object?>) side(Object? side) {
       if (side case {'items': final List<dynamic> items}) {
         for (final item in items) {
           if (item is! Map || item['type'] != 'sticker') continue;
           final number = item['file'];
-          if (number is! int || number < 1 || number >= files.length) {
+          if (number is! int || number < 1 || number >= files.length + first) {
             throw const FormatException('Bad sticker file');
           }
-          used[item['file'] = nameOf(number)] = files[number];
+          used[item['file'] = nameOf(number)] = files[number - first];
         }
         return PhotoCard.readSide(side);
       }
@@ -156,6 +169,7 @@ abstract final class CardPackage {
         updatedAt: at,
         isDraft: false,
         from: from,
+        mid: mid,
         front: front,
         back: back,
         frontMeta: frontMeta,
@@ -165,25 +179,26 @@ abstract final class CardPackage {
     );
   }
 
-  /// 새 무작위 열쇠로 잠근다.
+  /// 새 무작위 열쇠로 잠근다. 열쇠를 먼저 정해야 하면 [key]로 준다.
   static Future<({Uint8List key, Uint8List sealed})> seal(
     Sodium sodium,
-    Uint8List package,
-  ) async {
+    Uint8List package, {
+    Uint8List? key,
+  }) async {
     final stream = sodium.crypto.secretStream;
-    final key = stream.keygen();
+    final secret = key == null ? stream.keygen() : sodium.secureCopy(key);
     try {
       final sealed = await _collect(
         stream.pushChunked(
           messageStream: Stream.value(package),
-          key: key,
+          key: secret,
           chunkSize: _chunk,
         ),
       );
       if (sealed.length > maxSealed) throw const TooBig();
-      return (key: key.extractBytes(), sealed: sealed);
+      return (key: secret.extractBytes(), sealed: sealed);
     } finally {
-      key.dispose();
+      secret.dispose();
     }
   }
 
@@ -222,7 +237,7 @@ abstract final class CardPackage {
   }
 
   /// 너무 깊은 JSON은 풀다가 앱이 꺼진다. 풀기 전에 괄호 깊이를 센다.
-  static void _checkDepth(Uint8List json) {
+  static void checkDepth(Uint8List json) {
     var depth = 0;
     var inText = false;
     for (var i = 0; i < json.length; i++) {

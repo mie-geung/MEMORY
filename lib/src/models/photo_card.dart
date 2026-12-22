@@ -294,6 +294,7 @@ class CardInfo {
     this.isDraft = true,
     this.from,
     this.seenAt,
+    this.mid,
   });
 
   final String id;
@@ -312,6 +313,9 @@ class CardInfo {
   /// 받은 카드를 처음 열어 본 때.
   final DateTime? seenAt;
 
+  /// 받은 카드의 번호. 보낸 사람도 이 번호로 안다.
+  final String? mid;
+
   bool get isReceived => from != null;
   bool get isNew => isReceived && seenAt == null;
 
@@ -323,6 +327,7 @@ class CardInfo {
     isDraft: isDraft,
     from: from,
     seenAt: at,
+    mid: mid,
   );
 
   /// 홈에 쓰는 앞면 미리보기. 카드가 바뀌면 이름도 바뀌어 옛 그림을 쓰지 않는다.
@@ -338,6 +343,7 @@ class CardInfo {
     isDraft: r['is_draft'] == 1,
     from: r['peer'] as String?,
     seenAt: _seen(r),
+    mid: r['mid'] as String?,
   );
 
   static DateTime? _seen(Map<String, Object?> r) =>
@@ -356,10 +362,12 @@ class PhotoCard extends CardInfo {
     super.isDraft,
     super.from,
     super.seenAt,
+    super.mid,
     this.front = const [],
     this.back = const [],
     this.frontMeta = const {},
     this.backMeta = const {},
+    this.under = const {},
   });
 
   final List<CardItem> front;
@@ -369,6 +377,9 @@ class PhotoCard extends CardInfo {
   /// 더 새 버전이 만든 카드를 다시 저장해도 그대로 남긴다.
   final Map<String, Object?> frontMeta;
   final Map<String, Object?> backMeta;
+
+  /// 반응을 그릴 때 아래에 깔리는 것. 고칠 수 없고 저장하지도 않는다.
+  final Map<CardSide, List<CardItem>> under;
 
   List<CardItem> items(CardSide side) => side == CardSide.front ? front : back;
 
@@ -380,6 +391,7 @@ class PhotoCard extends CardInfo {
     isDraft: isDraft,
     from: from,
     seenAt: seenAt,
+    mid: mid,
   );
 
   PhotoCard copyWith({
@@ -395,10 +407,12 @@ class PhotoCard extends CardInfo {
     isDraft: isDraft ?? this.isDraft,
     from: from,
     seenAt: seenAt,
+    mid: mid,
     front: front ?? this.front,
     back: back ?? this.back,
     frontMeta: frontMeta,
     backMeta: backMeta,
+    under: under,
   );
 
   Map<String, Object?> toRow() => {
@@ -409,6 +423,7 @@ class PhotoCard extends CardInfo {
     'is_draft': isDraft ? 1 : 0,
     'peer': from,
     'seen_at': seenAt?.millisecondsSinceEpoch,
+    'mid': mid,
     'front': encodeSide(front, frontMeta),
     'back': encodeSide(back, backMeta),
   };
@@ -424,6 +439,7 @@ class PhotoCard extends CardInfo {
       isDraft: r['is_draft'] == 1,
       from: r['peer'] as String?,
       seenAt: CardInfo._seen(r),
+      mid: r['mid'] as String?,
       front: front,
       back: back,
       frontMeta: frontMeta,

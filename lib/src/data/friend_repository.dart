@@ -121,6 +121,9 @@ class FriendRepository {
     whereArgs: [id],
   );
 
+  Future<void> deleteInvite(String id) =>
+      _db.delete('invites', where: 'id = ?', whereArgs: [id]);
+
   Future<void> deleteInvitesBefore(DateTime time) => _db.delete(
     'invites',
     where: 'expires_at < ?',

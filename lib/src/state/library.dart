@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import '../data/card_repository.dart';
 import '../data/file_store.dart';
+import '../data/mail_repository.dart' show CardLinkRow;
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
 import '../render/card_assets.dart';
 import '../render/side_painter.dart';
 
@@ -19,6 +21,8 @@ class Library extends ChangeNotifier {
   List<CardInfo> _cards = [];
   List<Cutout> _cutouts = [];
   Map<String, List<Delivery>> _deliveries = {};
+  Map<String, List<Reaction>> _reactions = {};
+  Map<String, List<CardLinkRow>> _links = {};
 
   /// 최근에 만든 것부터.
   List<CardInfo> get cards => _cards;
@@ -35,11 +39,23 @@ class Library extends ChangeNotifier {
   /// 이 카드를 누구에게 보냈는지. 보낸 적이 없으면 비어 있다.
   List<Delivery> deliveriesOf(String cardId) => _deliveries[cardId] ?? const [];
 
+  /// 이 카드에서 주고받은 반응. 던진 차례대로이고, 그리는 중인 것은 맨 뒤다.
+  List<Reaction> reactionsOf(String cardId) => _reactions[cardId] ?? const [];
+
+  /// 아직 보지 않은 사진이거나, 보지 않은 반응이 있는지.
+  bool hasNews(CardInfo card) =>
+      card.isNew || reactionsOf(card.id).any((r) => r.isNew);
+
+  /// 아직 열리는 링크.
+  List<CardLinkRow> linksOf(String cardId, DateTime now) => [
+    for (final link in _links[cardId] ?? const <CardLinkRow>[])
+      if (link.expiresAt.isAfter(now)) link,
+  ];
+
   Future<void> load() async {
     _cards = await _repository.cards();
     _cutouts = await _repository.cutouts();
-    _deliveries = await _repository.deliveries();
-    notifyListeners();
+    await refreshDeliveries();
     final outgoing = await _repository.outgoingFiles();
     try {
       await files.removeUnused(_cards, outgoing: outgoing);
@@ -80,9 +96,33 @@ class Library extends ChangeNotifier {
   /// 이미 저장된 카드를 목록에 넣는다.
   void add(CardInfo card) => _put(card);
 
+  /// 보낸 것과 주고받은 반응, 링크를 다시 읽는다.
   Future<void> refreshDeliveries() async {
     _deliveries = await _repository.deliveries();
+    _reactions = await _repository.reactions();
+    _links = await _repository.links();
     notifyListeners();
+  }
+
+  /// 반응을 그림까지 읽는다.
+  Future<List<DrawnReaction>> drawnReactions(String cardId) =>
+      _repository.drawnReactions(cardId);
+
+  /// 그리는 중인 반응을 적는다. 도중에 꺼져도 남는다.
+  Future<void> saveReaction(Reaction reaction, PhotoCard drawing) async {
+    await _repository.saveReaction(reaction, drawing);
+    await refreshDeliveries();
+  }
+
+  Future<void> deleteReaction(String id) async {
+    await _repository.deleteReaction(id);
+    await refreshDeliveries();
+  }
+
+  Future<void> markReactionSeen(Reaction reaction) async {
+    if (!reaction.isNew) return;
+    await _repository.setReactionSeen(reaction.id, DateTime.now());
+    await refreshDeliveries();
   }
 
   Future<void> markSeen(CardInfo card) async {

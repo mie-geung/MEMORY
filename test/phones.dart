@@ -20,6 +20,9 @@ import 'support.dart';
 late Directory world;
 late Uri server;
 
+/// 서버가 남긴 기록.
+final serverLog = StringBuffer();
+
 /// 진짜 서버로 가는 길. 도중에 끊기거나 누군가 내용을 바꾸는 일을 흉내 낸다.
 class Wire extends http.BaseClient {
   final _real = http.Client();
@@ -165,8 +168,9 @@ void useServer() {
         'MEMORY_IP_HEADER': 'Memory-Test-Ip',
       },
     );
-    process.stdout.drain<void>();
-    process.stderr.drain<void>();
+    for (final out in [process.stdout, process.stderr]) {
+      out.transform(utf8.decoder).listen(serverLog.write);
+    }
     for (var i = 0; ; i++) {
       try {
         await http.get(server.resolve('/healthz'));

@@ -16,7 +16,11 @@ class CardAssets {
   Future<void> load(PhotoCard card, FileStore files, {int? width}) async {
     final names = {
       card.photo,
-      for (final i in [...card.front, ...card.back])
+      for (final i in [
+        ...card.front,
+        ...card.back,
+        for (final items in card.under.values) ...items,
+      ])
         if (i is StickerItem) i.file,
     };
     await Future.wait([
