@@ -18,6 +18,7 @@ class FriendRepository {
     [final row] => Me(
       name: row['name']! as String,
       photo: row['photo'] as Uint8List?,
+      version: row['version']! as int,
     ),
     _ => null,
   };
@@ -33,6 +34,7 @@ class FriendRepository {
     'id': 1,
     'name': me.name,
     'photo': me.photo,
+    'version': me.version,
   }, conflictAlgorithm: ConflictAlgorithm.replace);
 
   /// 끊거나 차단한 사람까지 모두. 최근에 주고받은 사람부터.
@@ -67,6 +69,9 @@ class FriendRepository {
           'name': intro.name,
           'photo': intro.photo,
           'state': FriendState.friend.name,
+          // 소개는 만든 지 오래됐을 수 있다. 그 뒤에 바꾼 것을 서로 다시 알린다.
+          'told': 0,
+          'profile_at': 0,
         };
         final known = await txn.update(
           'friends',
@@ -92,6 +97,52 @@ class FriendRepository {
     whereArgs: [uid],
   );
 
+  /// 아직 내 이름과 사진이 [version]인 것을 모르는 친구들.
+  Future<List<String>> untold(int version) async => [
+    for (final r in await _db.query(
+      'friends',
+      columns: ['uid'],
+      where: 'state = ? AND told < ?',
+      whereArgs: [FriendState.friend.name, version],
+    ))
+      r['uid']! as String,
+  ];
+
+  Future<void> setTold(Iterable<String> uids, int version) => _db.update(
+    'friends',
+    {'told': version},
+    where: 'uid IN (${List.filled(uids.length, '?').join(',')})',
+    whereArgs: [...uids],
+  );
+
+  /// 친구가 이름과 사진을 바꿨다. 이미 아는 것보다 앞의 것이면 그대로 둔다.
+  Future<void> setProfile(
+    String uid,
+    String name,
+    Uint8List? photo,
+    int version,
+  ) => _db.update(
+    'friends',
+    {'name': name, 'photo': photo, 'profile_at': version},
+    where: 'uid = ? AND profile_at < ?',
+    whereArgs: [uid, version],
+  );
+
+  Future<String?> setting(String name) async =>
+      (await _db.query(
+            'settings',
+            where: 'name = ?',
+            whereArgs: [name],
+          )).firstOrNull?['value']
+          as String?;
+
+  Future<void> set(String name, String? value) => value == null
+      ? _db.delete('settings', where: 'name = ?', whereArgs: [name])
+      : _db.insert('settings', {
+          'name': name,
+          'value': value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+
   Future<void> setNickname(String uid, String? nickname) => _db.update(
     'friends',
     {'nickname': nickname},
@@ -107,6 +158,9 @@ class FriendRepository {
         shared: r['shared'] == 1,
       ),
   ];
+
+  /// 아직 보여 주지 않은 초대에는 옛 이름이 들어 있다. 새로 만들게 한다.
+  Future<void> retireInvites() => _db.update('invites', {'shared': 1});
 
   Future<void> addInvite(Invite invite) => _db.insert('invites', {
     'id': invite.link.id,

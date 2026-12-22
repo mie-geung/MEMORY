@@ -9,8 +9,10 @@ import 'models/memory_link.dart';
 import 'net/post_office.dart';
 import 'screens/link_page.dart';
 import 'screens/main_page.dart';
+import 'screens/moved_page.dart';
 import 'screens/start_page.dart';
 import 'state/friends.dart';
+import 'state/keeper.dart';
 import 'state/library.dart';
 import 'state/mail.dart';
 import 'state/push.dart';
@@ -23,12 +25,16 @@ class MemoryApp extends StatelessWidget {
     required this.library,
     required this.friends,
     required this.mail,
+    this.keeper,
     this.links = const Stream.empty(),
   });
 
   final Library library;
   final Friends friends;
   final Mail mail;
+
+  /// 백업하고 지우는 일. 화면만 시험할 때는 없어도 된다.
+  final Keeper? keeper;
 
   /// 앱을 연 링크. 앱이 꺼져 있을 때 누른 것도 첫 값으로 온다.
   final Stream<Uri> links;
@@ -40,7 +46,13 @@ class MemoryApp extends StatelessWidget {
       friends: friends,
       child: MailScope(
         mail: mail,
-        child: _Shell(home: _Root(links: links)),
+        child: switch (keeper) {
+          final keeper? => KeeperScope(
+            keeper: keeper,
+            child: _Shell(home: _Root(links: links)),
+          ),
+          null => _Shell(home: _Root(links: links)),
+        },
       ),
     ),
   );
@@ -61,6 +73,9 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   late final Friends _friends = FriendsScope.read(context);
   late final Mail _mail = MailScope.read(context);
   StreamSubscription<Uri>? _links;
+
+  /// 다른 휴대폰으로 옮긴 뒤 남은 사진을 보는 중이다.
+  bool _looking = false;
 
   /// 이름을 정하기 전에 받은 링크.
   MemoryLink? _waiting;
@@ -124,7 +139,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   }
 
   Future<void> _sync() async {
-    if (!_friends.ready) return;
+    if (!_friends.ready || _friends.moved) return;
     try {
       await _mail.sync();
     } on PostError catch (e) {
@@ -148,6 +163,9 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     if (friends.keyLost) return const KeyLostPage();
     if (!friends.ready) {
       return StartPage(hasLink: _waiting != null, onLink: _onLink);
+    }
+    if (friends.moved && !_looking) {
+      return MovedPage(onLook: () => setState(() => _looking = true));
     }
     if (_waiting case final link?) {
       _waiting = null;

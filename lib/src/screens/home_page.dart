@@ -8,11 +8,14 @@ import 'package:intl/intl.dart';
 import '../l10n/app_localizations.dart';
 import '../models/photo_card.dart';
 import '../net/post_office.dart';
+import '../state/friends.dart';
 import '../state/library.dart';
 import '../state/mail.dart';
+import '../state/push.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/card_thumb.dart';
 import '../widgets/common.dart';
+import '../widgets/face.dart';
 import '../widgets/film_strip.dart';
 import '../widgets/notice.dart';
 import '../widgets/people.dart';
@@ -20,6 +23,7 @@ import '../widgets/photo_source.dart';
 import 'editor_page.dart';
 import 'main_page.dart';
 import 'send_page.dart';
+import 'settings_page.dart';
 import 'viewer_page.dart';
 
 const _smallestPhoto = 150.0;
@@ -152,7 +156,15 @@ class HomePage extends StatelessWidget {
         color: MemoryColors.ink,
         onRefresh: () => _refresh(context),
         child: library.cards.isEmpty
-            ? _fill(box, _Empty(onPick: onCreate))
+            ? _fill(
+                box,
+                Stack(
+                  children: [
+                    _Empty(onPick: onCreate),
+                    const Positioned(top: 8, right: 14, child: _MyFace()),
+                  ],
+                ),
+              )
             : cards.isEmpty
             ? _fill(
                 box,
@@ -228,31 +240,42 @@ class HomePage extends StatelessWidget {
           ),
         );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 10, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(24, 8, 14, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(
-            DateFormat.MMMMEEEEd(locale).format(DateTime.now()),
-            style: const TextStyle(fontSize: 13, color: MemoryColors.secondary),
-          ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                title(
-                  l.received,
-                  forMine: false,
-                  dot: mine && library.received.any(library.hasNews),
+                Text(
+                  DateFormat.MMMMEEEEd(locale).format(DateTime.now()),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: MemoryColors.secondary,
+                  ),
                 ),
-                title(
-                  l.mine,
-                  forMine: true,
-                  dot: !mine && library.mine.any(library.hasNews),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      title(
+                        l.received,
+                        forMine: false,
+                        dot: mine && library.received.any(library.hasNews),
+                      ),
+                      title(
+                        l.mine,
+                        forMine: true,
+                        dot: !mine && library.mine.any(library.hasNews),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
+          const _MyFace(),
         ],
       ),
     );
@@ -277,7 +300,8 @@ class HomePage extends StatelessWidget {
       final sent = sentOf([
         ...library.deliveriesOf(card.id),
         for (final r in library.reactionsOf(card.id))
-          if (r.state case final state?) (uid: r.peer, state: state),
+          if (r.state case final state?)
+            (uid: r.peer, state: state, seenAt: null),
       ]);
       if (sent.failed.isNotEmpty) return _Badge(l.notDelivered, alert: true);
       if (sent.waiting.isEmpty) return null;
@@ -327,7 +351,12 @@ class HomePage extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CardThumb(key: ValueKey(card.id), card: card, radius: radius),
+              CardThumb(
+                key: ValueKey(card.id),
+                card: card,
+                radius: radius,
+                blurred: library.isVeiled(card),
+              ),
               if (badge != null)
                 Positioned(
                   left: radius / 2,
@@ -474,6 +503,39 @@ class _Badge extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// 내 얼굴. 누르면 설정이 열린다.
+class _MyFace extends StatelessWidget {
+  const _MyFace();
+
+  @override
+  Widget build(BuildContext context) {
+    final friends = FriendsScope.of(context);
+    final me = friends.me;
+    if (me == null || !friends.ready) return const SizedBox();
+    return Semantics(
+      button: true,
+      label: AppLocalizations.of(context).settings,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final push = PushScope.read(context);
+          ScaffoldMessenger.of(context).removeCurrentSnackBar();
+          Navigator.push(context, fadeRoute<void>(SettingsPage(push: push)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Face(
+            name: me.name,
+            uid: friends.office.me.uid,
+            photo: me.photo,
+            size: 36,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Empty extends StatelessWidget {

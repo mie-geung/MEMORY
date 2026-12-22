@@ -12,6 +12,8 @@ import '../crypto/identity.dart';
 import '../crypto/package.dart';
 import '../data/file_store.dart';
 import '../data/mail_repository.dart';
+import '../data/sensitivity.dart';
+import '../models/bad_words.dart';
 import '../models/friend.dart';
 import '../models/photo_card.dart';
 import '../models/reaction.dart';
@@ -31,9 +33,13 @@ class Mail extends ChangeNotifier {
     this._friends,
     this._repository, {
     DateTime Function() clock = DateTime.now,
-  }) : _now = clock;
+    this._isSensitive = isSensitive,
+  }) : _now = clock {
+    _library.tellSeen = _friends.tellSeen;
+  }
 
   final DateTime Function() _now;
+  final Future<bool> Function(List<String> paths) _isSensitive;
 
   final Library _library;
   final Friends _friends;
@@ -99,7 +105,7 @@ class Mail extends ChangeNotifier {
   }
 
   /// 앱 밖으로 보내고 여는 링크.
-  late final links = Links(_library, _friends, _repository, _now);
+  late final links = Links(_library, _friends, _repository, _now, _isSensitive);
 
   Sodium get _sodium => _friends.office.me.sodium;
 
@@ -115,12 +121,15 @@ class Mail extends ChangeNotifier {
 
   /// [after]가 지나고 [undoTime] 뒤에 보낸다. 사진이 날아가는 동안에는 되돌리기가
   /// 보이지 않으므로 그만큼 늦춘다. [undo]에 쓸 번호를 준다.
-  /// 너무 크면 [TooBig], 카드를 읽을 수 없으면 [FormatException].
+  /// 너무 크면 [TooBig], 심한 욕설이 있으면 [BadWords], 카드를 읽을 수 없으면
+  /// [FormatException].
   Future<String> send(
     CardInfo info,
     List<Friend> to, {
     Duration after = Duration.zero,
   }) async {
+    final card = await _library.open(info.id);
+    if (card != null) checkWords(card);
     final mid = encodeId(_sodium.randombytes.buf(16));
     final key = await _pack(info.id, mid);
     return _add(
@@ -143,13 +152,14 @@ class Mail extends ChangeNotifier {
   );
 
   /// 그려서 적어 둔 반응을 던진다. 나머지는 [send]와 같다. 그 친구와 이 카드에
-  /// 쌓인 것이 모두 합해 너무 많아도 [TooBig].
+  /// 쌓인 것이 모두 합해 너무 많으면 [ReactionsFull].
   Future<String> sendReaction(
     Reaction reaction, {
     Duration after = Duration.zero,
   }) async {
     final drawing = (await _repository.reaction(reaction.id))?.drawing;
     if (drawing == null) throw const FormatException('Card is gone');
+    checkWords(drawing);
     final weight = await CardPackage.weightOf(
       drawing,
       _library.files.readIfExists,
@@ -158,8 +168,9 @@ class Mail extends ChangeNotifier {
       reaction.cardId,
       reaction.peer,
     );
+    if (weight > CardPackage.mostWeight) throw const TooBig();
     if (before.weight + weight > CardPackage.mostWeight) {
-      throw const TooBig();
+      throw const ReactionsFull();
     }
     final key = await _pack(reaction.cardId, reaction.id);
     // 상대의 시계가 조금 빨라도, 보고 그린 것보다 앞에 놓이지 않게 한다.
@@ -223,6 +234,107 @@ class Mail extends ChangeNotifier {
     _undoable.clear();
     await _repository.hurry(_now());
     await pump();
+    await _quietly(tell);
+  }
+
+  /// 바뀐 내 이름과 사진, '열어 봤어요'를 친구들에게 알린다. 보내지 못한 것은 기록에
+  /// 남아 있어서 다음에 다시 한다. 상대 휴대폰은 알림 없이 받는다.
+  Future<void> tell() => _telling();
+
+  /// [tell]과 같지만 실패해도 조용히 넘어간다. 다음에 다시 한다.
+  Future<void> tellSoon() => _quietly(tell);
+
+  late final _telling = OneAtATime(_tell);
+
+  Future<void> _tell() async {
+    if (!_friends.ready || _friends.moved) return;
+    final office = _friends.office;
+    Future<void> send(List<Friend> to, Envelope envelope) => office.send(
+      'POST',
+      '/v1/messages',
+      {
+        'mid': envelope.mid,
+        'blob': ?envelope.parcel?.blob,
+        'quiet': true,
+        'envelopes': [
+          for (final f in to)
+            {'to': f.uid, 'sealed': base64.encode(envelope.seal(office.me, f))},
+        ],
+      },
+    );
+
+    final me = _friends.me!;
+    final untold = await _friends.untold();
+    for (var i = 0; i < untold.length && !_disposed; i += maxPeople) {
+      final to = untold.skip(i).take(maxPeople).toList();
+      final (:key, :sealed) = await CardPackage.seal(
+        _sodium,
+        utf8.encode(
+          jsonEncode({
+            'v': 1,
+            'name': me.name,
+            if (me.photo case final photo?) 'photo': base64.encode(photo),
+          }),
+        ),
+      );
+      final blob = await office.reserve(sealed);
+      await office.upload(blob, sealed);
+      await send(
+        to,
+        Envelope.profile(
+          mid: encodeId(_sodium.randombytes.buf(16)),
+          parcel: (
+            blob: blob,
+            sha: Uint8List.fromList(sha256.convert(sealed).bytes),
+            key: key,
+          ),
+          version: me.version,
+          at: office.now(),
+        ),
+      );
+      await _friends.setTold(to, me.version);
+    }
+
+    if (!_friends.tellSeen) return;
+    for (final MapEntry(key: uid, value: all)
+        in (await _repository.receipts()).entries) {
+      final friend = _friends.find(uid);
+      if (friend == null) continue;
+      for (var i = 0; i < all.length && !_disposed; i += Envelope.mostCards) {
+        final cards = all.skip(i).take(Envelope.mostCards).toList();
+        await send(
+          [friend],
+          Envelope.seen(
+            mid: encodeId(_sodium.randombytes.buf(16)),
+            cards: cards,
+            at: office.now(),
+          ),
+        );
+        await _repository.setReceiptsSent(uid, cards);
+      }
+    }
+  }
+
+  /// '열어 봤어요'를 켜거나 끈다. 켜기 전에 연 사진은 알리지 않는다.
+  Future<void> setTellSeen(bool value) async {
+    await _friends.setTellSeen(value);
+    _library.tellSeen = value;
+    if (!value) await _repository.dropReceipts();
+  }
+
+  /// 더는 아무것도 보내거나 받지 않는다. 기록을 바꾸거나 지우기 전에 부른다.
+  Future<void> stop() async {
+    _disposed = true;
+    _timer?.cancel();
+    _linkTimer?.cancel();
+    _friends.stop();
+    for (final work in [_pumping, _telling.running, _syncing.running]) {
+      try {
+        await work;
+      } on Exception {
+        // 이미 멈추는 중이다.
+      }
+    }
   }
 
   /// 보내지 못한 것을 다시 보낸다. 기다리던 것도 바로 보낸다.
@@ -405,9 +517,7 @@ class Mail extends ChangeNotifier {
       if (await _repository.find(o.mid) == null) return;
       final envelope = Envelope(
         mid: o.mid,
-        blob: blob,
-        sha: sha,
-        key: key,
+        parcel: (blob: blob, sha: sha, key: key),
         at: office.now(),
         reaction: switch ((await _repository.reaction(o.mid))?.info) {
           Reaction(:final ref, :final at?) => (ref: ref, at: at),
@@ -447,6 +557,7 @@ class Mail extends ChangeNotifier {
     if (!_friends.ready) return;
     unawaited(_quietly(wake));
     unawaited(_endLinks());
+    unawaited(_quietly(tell));
     final arrived = <Arrival>[];
     try {
       for (final item in await _friends.sync()) {
@@ -491,9 +602,16 @@ class Mail extends ChangeNotifier {
       if (await _repository.hasReceived(uid, mid)) return done();
       const known = CardPackage.formatVersion;
       if (await _repository.isNewer(uid, mid, known)) return;
-      final Arrival? arrival;
+      final bool whole;
       try {
-        arrival = await _open(item, from, mid, base64.decode(sealed), at);
+        whole = await _open(
+          item,
+          from,
+          mid,
+          base64.decode(sealed),
+          at,
+          arrived,
+        );
       } on NewerEnvelope {
         _later.add(id);
         return;
@@ -504,23 +622,24 @@ class Mail extends ChangeNotifier {
         if (e.code != _gone) rethrow;
         return done();
       }
-      if (arrival == null) {
+      if (!whole) {
         _later.add(id);
         return;
       }
       await _friends.refresh();
-      arrived.add(arrival);
       await done();
     }
   }
 
-  /// 꾸러미를 받아 풀고 파일과 기록까지 저장한다. 오는 길에 깨졌으면 null.
-  Future<Arrival?> _open(
+  /// 꾸러미를 받아 풀고 파일과 기록까지 저장한다. 화면에 알릴 것은 [arrived]에 넣는다.
+  /// 오는 길에 깨졌으면 false.
+  Future<bool> _open(
     Map<String, dynamic> item,
     Friend from,
     String mid,
     Uint8List sealed,
     int at,
+    List<Arrival> arrived,
   ) async {
     final office = _friends.office;
     final envelope = Envelope.open(office.me, from, mid, sealed);
@@ -528,6 +647,12 @@ class Mail extends ChangeNotifier {
     if (office.now().difference(envelope.at) > _remember) {
       throw const FormatException('Too old');
     }
+    if (envelope.kind == Kind.seen) {
+      await _repository.setOpenedBy(from.uid, envelope.cards, envelope.at);
+      await _library.refreshDeliveries();
+      return true;
+    }
+    final parcel = envelope.parcel!;
     CardInfo? reacted;
     if (envelope.reaction case (:final ref, at: _)) {
       // 원래 카드를 지웠으면 내려받지 않고 조용히 버린다.
@@ -547,26 +672,35 @@ class Mail extends ChangeNotifier {
           'size': final int size,
           'sha256': final String sha,
         }
-        when blob == envelope.blob &&
+        when blob == parcel.blob &&
             size <= CardPackage.maxSealed &&
-            sha == base64.encode(envelope.sha)) {
+            sha == base64.encode(parcel.sha)) {
       final bytes = await office.download(blob, size);
-      if (!listEquals(sha256.convert(bytes).bytes, envelope.sha)) return null;
-      final package = await CardPackage.open(_sodium, bytes, envelope.key);
+      if (!listEquals(sha256.convert(bytes).bytes, parcel.sha)) return false;
+      final package = await CardPackage.open(_sodium, bytes, parcel.key);
+      if (envelope.kind == Kind.profile) {
+        CardPackage.checkDepth(package);
+        final json = jsonDecode(utf8.decode(package));
+        if (json is! Map<String, dynamic>) {
+          throw const FormatException('Bad profile');
+        }
+        await _friends.receiveProfile(from, json, envelope.version);
+        return true;
+      }
       final id = reacted?.id ?? 'r${_library.newId()}';
       final part = _library.newId();
       final now = _now();
-      final arrived = DateTime.fromMillisecondsSinceEpoch(
+      final cameAt = DateTime.fromMillisecondsSinceEpoch(
         at.clamp(0, now.millisecondsSinceEpoch ~/ 1000) * 1000,
       );
-      final PhotoCard card;
+      PhotoCard card;
       final Map<String, Uint8List> files;
       final int weight;
       try {
         (:card, :files) = await CardPackage.unpack(
           package,
           id: id,
-          at: arrived,
+          at: cameAt,
           from: from.uid,
           mid: mid,
           nameOf: (n) => reacted == null
@@ -588,10 +722,15 @@ class Mail extends ChangeNotifier {
       for (final MapEntry(key: name, value: bytes) in files.entries) {
         await _library.files.write(name, bytes);
       }
+      final sensitive = await _isSensitive([
+        for (final name in files.keys) _library.files.file(name).path,
+      ]);
       if (reacted == null) {
+        card = card.copyWith(sensitive: sensitive);
         await _repository.receive(card, mid);
         _library.add(card.info);
-        return (card: card.info, reaction: null);
+        arrived.add((card: card.info, reaction: null));
+        return true;
       }
       final (:ref, at: thrown) = envelope.reaction!;
       final latest = office.now().add(const Duration(minutes: 5));
@@ -602,10 +741,12 @@ class Mail extends ChangeNotifier {
         mine: false,
         ref: ref,
         at: thrown.isAfter(latest) ? latest : thrown,
+        sensitive: sensitive,
       );
       await _repository.receiveReaction(reaction, card, weight);
       await _library.refreshDeliveries();
-      return (card: reacted, reaction: reaction);
+      arrived.add((card: reacted, reaction: reaction));
+      return true;
     }
     throw const FormatException('Wrong package');
   }

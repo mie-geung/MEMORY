@@ -295,6 +295,7 @@ class CardInfo {
     this.from,
     this.seenAt,
     this.mid,
+    this.sensitive = false,
   });
 
   final String id;
@@ -316,6 +317,9 @@ class CardInfo {
   /// 받은 카드의 번호. 보낸 사람도 이 번호로 안다.
   final String? mid;
 
+  /// 휴대폰이 민감할 수 있다고 본 사진.
+  final bool sensitive;
+
   bool get isReceived => from != null;
   bool get isNew => isReceived && seenAt == null;
 
@@ -328,6 +332,7 @@ class CardInfo {
     from: from,
     seenAt: at,
     mid: mid,
+    sensitive: sensitive,
   );
 
   /// 홈에 쓰는 앞면 미리보기. 카드가 바뀌면 이름도 바뀌어 옛 그림을 쓰지 않는다.
@@ -344,6 +349,7 @@ class CardInfo {
     from: r['peer'] as String?,
     seenAt: _seen(r),
     mid: r['mid'] as String?,
+    sensitive: r['sensitive'] == 1,
   );
 
   static DateTime? _seen(Map<String, Object?> r) =>
@@ -363,6 +369,7 @@ class PhotoCard extends CardInfo {
     super.from,
     super.seenAt,
     super.mid,
+    super.sensitive,
     this.front = const [],
     this.back = const [],
     this.frontMeta = const {},
@@ -392,10 +399,12 @@ class PhotoCard extends CardInfo {
     from: from,
     seenAt: seenAt,
     mid: mid,
+    sensitive: sensitive,
   );
 
   PhotoCard copyWith({
     bool? isDraft,
+    bool? sensitive,
     DateTime? updatedAt,
     List<CardItem>? front,
     List<CardItem>? back,
@@ -408,6 +417,7 @@ class PhotoCard extends CardInfo {
     from: from,
     seenAt: seenAt,
     mid: mid,
+    sensitive: sensitive ?? this.sensitive,
     front: front ?? this.front,
     back: back ?? this.back,
     frontMeta: frontMeta,
@@ -424,6 +434,7 @@ class PhotoCard extends CardInfo {
     'peer': from,
     'seen_at': seenAt?.millisecondsSinceEpoch,
     'mid': mid,
+    'sensitive': sensitive ? 1 : 0,
     'front': encodeSide(front, frontMeta),
     'back': encodeSide(back, backMeta),
   };
@@ -440,6 +451,7 @@ class PhotoCard extends CardInfo {
       from: r['peer'] as String?,
       seenAt: CardInfo._seen(r),
       mid: r['mid'] as String?,
+      sensitive: r['sensitive'] == 1,
       front: front,
       back: back,
       frontMeta: frontMeta,
@@ -479,7 +491,8 @@ class PhotoCard extends CardInfo {
 enum DeliveryState { waiting, sent, failed }
 
 /// 카드를 누구에게 보냈고 어떻게 됐는지.
-typedef Delivery = ({String uid, DeliveryState state});
+/// [seenAt]은 친구가 열어 봤다고 알려 준 때다.
+typedef Delivery = ({String uid, DeliveryState state, DateTime? seenAt});
 
 /// 오려 둔 사진. 스티커 칸에 모여서 다음에도 쓴다.
 class Cutout {

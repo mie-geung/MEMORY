@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../models/bad_words.dart';
 import '../models/friend.dart';
 import '../models/memory_link.dart';
 import '../state/friends.dart';
@@ -14,6 +15,7 @@ import '../widgets/face.dart';
 import '../widgets/notice.dart';
 import '../widgets/paste_link.dart';
 import '../widgets/photo_source.dart';
+import 'backup_page.dart';
 
 /// 처음 시작. 이름 한 칸, 그다음 얼굴 사진(건너뛸 수 있다).
 class StartPage extends StatefulWidget {
@@ -41,6 +43,9 @@ class _StartPageState extends State<StartPage> {
 
   void _next() {
     if (cleanName(_name.text).isEmpty) return;
+    if (hasBadWords(_name.text)) {
+      return showMessage(context, AppLocalizations.of(context).badName);
+    }
     FocusScope.of(context).unfocus();
     setState(() => _named = true);
   }
@@ -130,6 +135,11 @@ class _StartPageState extends State<StartPage> {
         )
       else
         PasteLinkButton(onLink: widget.onLink),
+      BarButton(
+        label: l.restore,
+        color: MemoryColors.secondary,
+        onTap: () => openRestore(context),
+      ),
     ],
   );
 
@@ -182,6 +192,12 @@ class KeyLostPage extends StatelessWidget {
           body: l.keyLostBody,
           children: [
             PillButton(label: l.keyLostStart, onTap: () => _start(context)),
+            const SizedBox(height: 8),
+            BarButton(
+              label: l.restore,
+              color: MemoryColors.secondary,
+              onTap: () => openRestore(context),
+            ),
           ],
         ),
       ),

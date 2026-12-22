@@ -115,6 +115,7 @@ class FileStore {
   Future<void> removeUnused(
     List<CardInfo> cards, {
     Set<String> outgoing = const {},
+    Future<bool> Function(String cutout)? usesCutout,
   }) async {
     final ids = {for (final c in cards) c.id};
     final used = {
@@ -128,12 +129,19 @@ class FileStore {
     };
     await for (final entry in root.list()) {
       final name = p.basename(entry.path);
-      if (entry is File && (unused(name) || name.endsWith('.tmp'))) {
+      if (entry is! File) continue;
+      final cutout = name.startsWith('cutout_') && usesCutout != null;
+      if (unused(name) ||
+          name.endsWith('.tmp') ||
+          cutout && !await usesCutout(name)) {
         await entry.delete();
       }
     }
   }
 }
+
+/// 백업에 넣고 꺼낼 수 있는 파일 이름. 미리보기와 보낼 꾸러미는 다시 만들 수 있다.
+final backupFileName = RegExp(r'^(photo|got|cutout)_[\w]+\.(jpg|png)$');
 
 /// 점의 색만 담은 새 JPEG. 촬영 위치 같은 숨은 정보가 없다.
 Future<Uint8List> encodeJpeg(ui.Image image, int quality) async {

@@ -17,6 +17,7 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     ObjectCutter.register(with: messenger)
+    Sensitivity.register(with: messenger)
     registerBackgroundTime(with: messenger)
     Push.shared.register(with: messenger)
   }

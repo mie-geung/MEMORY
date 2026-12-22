@@ -13,6 +13,7 @@ class Reaction {
     required this.at,
     this.seenAt,
     this.state,
+    this.sensitive = false,
   });
 
   /// 한 친구와 한 카드에서 주고받을 수 있는 수. 두 휴대폰이 똑같이 셀 수 있게
@@ -37,6 +38,9 @@ class Reaction {
   /// 내가 던진 것이 어떻게 됐는지.
   final DeliveryState? state;
 
+  /// 휴대폰이 민감할 수 있다고 본 것.
+  final bool sensitive;
+
   bool get isDraft => at == null;
   bool get isNew => !mine && seenAt == null;
 
@@ -52,6 +56,7 @@ class Reaction {
       final String name => DeliveryState.values.byName(name),
       _ => null,
     },
+    sensitive: r['sensitive'] == 1,
   );
 
   static DateTime? _time(Object? ms) =>
@@ -67,6 +72,7 @@ class Reaction {
     'at': at?.millisecondsSinceEpoch,
     'seen_at': seenAt?.millisecondsSinceEpoch,
     'state': state?.name,
+    'sensitive': sensitive ? 1 : 0,
     'front': PhotoCard.encodeSide(drawing.front, drawing.frontMeta),
     'back': PhotoCard.encodeSide(drawing.back, drawing.backMeta),
   };

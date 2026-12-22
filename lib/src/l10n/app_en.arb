@@ -347,5 +347,132 @@
   "linkBrokenBody": "It may have been cut off.\nAsk the sender to send it again.",
   "linkNewer": "Please update the app",
   "linkNewerBody": "This photo was made with a newer MEMORY.\nUpdate to see it.",
-  "linkBlocked": "This photo is from someone you blocked"
+  "linkBlocked": "This photo is from someone you blocked",
+  "settings": "Settings",
+  "changeMe": "Change name and photo",
+  "notifications": "Notifications",
+  "on": "On",
+  "off": "Off",
+  "tellSeen": "Let friends know I opened",
+  "tellSeenBody": "When this is on, the friend who sent a photo is told the first time you open it. You see when friends open yours only if they turn this on.",
+  "blockedPeople": "Blocked people",
+  "peopleCount": "{n}",
+  "@peopleCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cutouts": "Saved cutouts",
+  "photoCount": "{n}",
+  "@photoCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "makeBackup": "Make a backup",
+  "contact": "Contact us",
+  "privacy": "Privacy policy",
+  "terms": "Terms of use",
+  "openSource": "Open source",
+  "version": "Version",
+  "eraseAll": "Erase everything",
+  "eraseAsk": "Erase everything?",
+  "eraseAskBody": "Your photos, friends and name tag will be erased from this phone and our server. This can’t be undone.\nPhotos friends already received stay on their phones.",
+  "eraseAskMoved": "All photos on this phone will be erased. This can’t be undone.\nEverything on your new phone stays.",
+  "erasing": "Erasing",
+  "eraseFailed": "Couldn’t erase. Please try again.",
+  "changePhoto": "Change photo",
+  "removePhoto": "Remove photo",
+  "changeMeBody": "Your friends will see the new name and photo.",
+  "badName": "You can’t use this name",
+  "blockedBody": "Blocked people can’t send you photos, reactions or invites. They aren’t told.",
+  "blockedEmpty": "You haven’t blocked anyone",
+  "unblocked": "Unblocked {name}",
+  "@unblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cutoutsBody": "Tap to delete. Photos that already use one keep it.",
+  "cutoutsEmpty": "No saved cutouts",
+  "cutout": "Cutout {n}",
+  "@cutout": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cutoutAsk": "Delete this cutout?",
+  "backupTitle": "For moving to a new phone",
+  "backupBody": "Your photos, friends and name tag go into one file, locked with a password. If you forget it, no one can open the file.",
+  "newPassword": "Password (8 or more)",
+  "passwordAgain": "Once more",
+  "passwordDiffers": "The passwords don’t match",
+  "makeBackupFile": "Make backup file",
+  "backupMaking": "Packing",
+  "backupDone": "Backup file made. Please remember the password.",
+  "backupFailed": "Couldn’t make the backup file. Check that your phone has space.",
+  "restore": "Restore from a backup",
+  "restoreTitle": "Enter the password you chose for the backup",
+  "restoreBody": "Your old phone will no longer send or receive.",
+  "password": "Password",
+  "restoreGo": "Restore",
+  "restoring": "Restoring",
+  "restorePassword": "Wrong password",
+  "restoreDamaged": "The file is damaged and can’t be restored",
+  "restoreNotBackup": "This isn’t a MEMORY backup file",
+  "restoreNewer": "This backup is from a newer MEMORY. Please update the app.",
+  "restoreFailed": "Couldn’t restore. Check that your phone has space.",
+  "movedTitle": "You moved to another phone",
+  "movedPageBody": "You now send and receive on the new phone.\nYou can still look at the photos here.",
+  "seePhotos": "See photos",
+  "eraseHere": "Erase everything on this phone",
+  "more": "More",
+  "report": "Report",
+  "reportTitle": "What’s wrong?",
+  "reportAbuse": "Bullying or threats",
+  "reportSexual": "Sexual content",
+  "reportDanger": "Violent or dangerous",
+  "reportSpam": "Ads or a scam",
+  "reportOther": "Something else",
+  "reportBody": "The front and back of this photo and the sender’s name tag are sent, locked so only our team can open them. The sender isn’t told who reported.",
+  "reportAgree": "Send this photo to the team",
+  "reporting": "Reporting",
+  "reported": "Reported",
+  "reportedAsk": "The photo was deleted from this phone.\nBlock this person?",
+  "reportedBody": "The photo was deleted from this phone.",
+  "reportedGuestBody": "The photo wasn’t saved.",
+  "noBlock": "Don’t block",
+  "noReports": "Reports can’t be sent right now",
+  "tooManyReports": "You can’t report more today. Please try again tomorrow.",
+  "arrivedFirst": "Your first photo arrived",
+  "firstTitle": "The first photo from {name}",
+  "@firstTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "firstGuestTitle": "A photo from a link",
+  "firstBody": "Open it if you know who sent it.",
+  "sensitiveTitle": "This photo may be sensitive",
+  "sensitiveBody": "Your phone checked it.\nThe result never leaves your phone.",
+  "openedBy": "Opened by {names}",
+  "@openedBy": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "badWords": "It has strong language, so it can’t be sent. Please change the text.",
+  "reactionsHeavy": "This photo is full of reactions. Keep going with a new photo."
 }

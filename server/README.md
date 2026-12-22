@@ -20,3 +20,14 @@
 | `MEMORY_APNS_TOPIC` | 알림을 받을 앱 | `app.mie.memory` |
 
 DB를 백업으로 되돌리면, 그 사이에 지운 꾸러미의 봉투는 켤 때 저절로 정리돼요.
+
+## 신고 열어 보기
+
+신고는 운영자만 열 수 있게 잠겨서 와요. 여는 도구는 `cmd/reports`이고, 운영자의 맥에서만 써요.
+
+    go run ./cmd/reports keygen ~/memory-report.key
+    go run ./cmd/reports open -key ~/memory-report.key -dir data -out ~/신고
+
+1. `keygen`은 비밀 열쇠를 파일에 넣고, 앱을 빌드할 때 넣을 공개 열쇠를 알려 줘요. 비밀 열쇠는 서버와 저장소에 두지 않아요. 잃어버리면 이미 온 신고를 열 수 없어요.
+2. 서버의 `data` 폴더를 맥으로 가져와 `open`을 하면 신고마다 폴더가 생기고 앞면, 뒷면 그림과 이유가 들어 있어요. 신고한 사람은 나오지 않아요.
+3. 공개 열쇠 없이 만든 앱에서는 '지금은 신고를 보낼 수 없어요'라고 나와요.

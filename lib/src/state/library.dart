@@ -23,6 +23,10 @@ class Library extends ChangeNotifier {
   Map<String, List<Delivery>> _deliveries = {};
   Map<String, List<Reaction>> _reactions = {};
   Map<String, List<CardLinkRow>> _links = {};
+  Set<String> _opened = {};
+
+  /// 처음 연 카드를 보낸 친구에게 알릴지. 설정에서 켠 사람만 true다.
+  bool tellSeen = false;
 
   /// 최근에 만든 것부터.
   List<CardInfo> get cards => _cards;
@@ -46,6 +50,13 @@ class Library extends ChangeNotifier {
   bool hasNews(CardInfo card) =>
       card.isNew || reactionsOf(card.id).any((r) => r.isNew);
 
+  /// 열기 전에 흐리게 보여 줄 카드인지. 새 친구의 첫 사진과 민감할 수 있는 사진이다.
+  bool isVeiled(CardInfo card) =>
+      card.isNew && (card.sensitive || !_opened.contains(card.from));
+
+  /// 새 친구가 보낸 첫 사진인지.
+  bool isFirst(CardInfo card) => card.isNew && !_opened.contains(card.from);
+
   /// 아직 열리는 링크.
   List<CardLinkRow> linksOf(String cardId, DateTime now) => [
     for (final link in _links[cardId] ?? const <CardLinkRow>[])
@@ -58,7 +69,11 @@ class Library extends ChangeNotifier {
     await refreshDeliveries();
     final outgoing = await _repository.outgoingFiles();
     try {
-      await files.removeUnused(_cards, outgoing: outgoing);
+      await files.removeUnused(
+        _cards,
+        outgoing: outgoing,
+        usesCutout: _repository.usesCutout,
+      );
     } on FileSystemException catch (e) {
       // 정리는 다음에 켤 때 다시 한다.
       debugPrint('cleanup failed: ${e.osError}');
@@ -101,6 +116,7 @@ class Library extends ChangeNotifier {
     _deliveries = await _repository.deliveries();
     _reactions = await _repository.reactions();
     _links = await _repository.links();
+    _opened = await _repository.opened();
     notifyListeners();
   }
 
@@ -128,7 +144,8 @@ class Library extends ChangeNotifier {
   Future<void> markSeen(CardInfo card) async {
     if (!card.isNew) return;
     final now = DateTime.now();
-    await _repository.setSeen(card.id, now);
+    await _repository.setSeen(card.id, now, tell: tellSeen);
+    _opened = {..._opened, ?card.from};
     if (_cards.any((c) => c.id == card.id)) _put(card.seen(now));
   }
 
@@ -186,6 +203,16 @@ class Library extends ChangeNotifier {
       _put(card);
       await refreshDeliveries();
     };
+  }
+
+  /// 모아 둔 것에서 뺀다. 이미 붙인 카드는 그대로다.
+  Future<void> deleteCutout(Cutout cutout) async {
+    await _repository.deleteCutout(cutout.file);
+    _cutouts = [
+      for (final c in _cutouts)
+        if (c.file != cutout.file) c,
+    ];
+    notifyListeners();
   }
 
   Future<Cutout> addCutout(Uint8List png, Size size) async {

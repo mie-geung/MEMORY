@@ -51,6 +51,8 @@ class PostOffice {
     Uri? server,
     http.Client? client,
     DateTime Function()? clock,
+    this.onClaimed,
+    this.onMoved,
   }) : server = server ?? memoryServer,
        _client = client ?? http.Client(),
        _clock = clock ?? DateTime.now;
@@ -59,6 +61,13 @@ class PostOffice {
   final Uri server;
   final http.Client _client;
   final DateTime Function() _clock;
+
+  /// 백업을 가져온 휴대폰이면, 이름표를 이어받았을 때 부른다. 이어받기 전에는
+  /// 다른 요청을 보내지 않는다. 이미 이어받았으면 null.
+  Future<void> Function()? onClaimed;
+
+  /// 다른 휴대폰이 이름표를 이어받아서, 이 휴대폰은 이제 주고받을 수 없다.
+  Future<void> Function()? onMoved;
   Duration _offset = Duration.zero;
 
   static const _timeout = Duration(seconds: 20);
@@ -132,6 +141,10 @@ class PostOffice {
     Duration timeout = _timeout,
     int max = 32 << 20,
   }) async {
+    if (_leaving && path != _me) throw const PostError(PostError.offline);
+    if (onClaimed != null && path != _claim && path != '/v1/devices') {
+      await (_claiming ??= _takeOver().whenComplete(() => _claiming = null));
+    }
     final fixed = <String>{};
     while (true) {
       final (status, body) = await _once(method, path, content, timeout, max);
@@ -158,6 +171,13 @@ class PostOffice {
               .difference(_clock());
         case 'replayed':
           break;
+        case 'moved':
+          await onMoved?.call();
+          throw PostError(code);
+        case 'unknown_device' when _leaving:
+          // 서버에 이미 없다. 다시 등록하면 지운 이름표가 살아난다.
+          if (path == _me) return Uint8List(0);
+          throw const PostError(PostError.offline);
         case 'unknown_device' when path != '/v1/devices':
           await send('POST', '/v1/devices', {
             'sign_pub': base64.encode(me.signPublic),
@@ -166,6 +186,30 @@ class PostOffice {
           throw PostError(code);
       }
     }
+  }
+
+  static const _me = '/v1/me';
+  bool _leaving = false;
+
+  /// 서버에서 내 이름표와 맡긴 것을 모두 지운다. 그 뒤로는 아무것도 보내지 않는다.
+  Future<void> leave() async {
+    _leaving = true;
+    try {
+      await send('DELETE', _me);
+    } on Object {
+      _leaving = false;
+      rethrow;
+    }
+  }
+
+  static const _claim = '/v1/devices/claim';
+  Future<void>? _claiming;
+
+  /// 옛 휴대폰은 이때부터 거절된다. 지운 이름표면 등록부터 하고 이어받는다.
+  Future<void> _takeOver() async {
+    await send('POST', _claim, {'sign_pub': base64.encode(me.signPublic)});
+    await onClaimed?.call();
+    onClaimed = null;
   }
 
   Future<(int, Uint8List)> _once(

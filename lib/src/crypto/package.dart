@@ -14,6 +14,11 @@ class TooBig implements Exception {
   const TooBig();
 }
 
+/// 한 친구와 한 카드에 쌓인 반응이 한도에 닿았다. 이번 것만 줄여서는 보낼 수 없다.
+class ReactionsFull implements Exception {
+  const ReactionsFull();
+}
+
 /// 카드 한 장을 보낼 수 있게 묶은 것. 압축 파일은 쓰지 않는다.
 ///
 /// 목록 길이(4바이트) + 목록(JSON) + 파일들. 파일은 이름 없이 순서로만 가리키고,

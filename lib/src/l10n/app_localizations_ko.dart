@@ -601,4 +601,275 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get linkBlocked => '차단한 사람의 사진이에요';
+
+  @override
+  String get settings => '설정';
+
+  @override
+  String get changeMe => '이름과 사진 바꾸기';
+
+  @override
+  String get notifications => '알림';
+
+  @override
+  String get on => '켜짐';
+
+  @override
+  String get off => '꺼짐';
+
+  @override
+  String get tellSeen => '\'열어 봤어요\' 알리기';
+
+  @override
+  String get tellSeenBody =>
+      '켜면 받은 사진을 처음 열 때 보낸 친구에게 알려요. 내가 보낸 사진을 친구가 열었는지는 친구가 켰을 때만 보여요.';
+
+  @override
+  String get blockedPeople => '차단한 사람';
+
+  @override
+  String peopleCount(int n) {
+    return '$n명';
+  }
+
+  @override
+  String get cutouts => '오려 둔 사진';
+
+  @override
+  String photoCount(int n) {
+    return '$n장';
+  }
+
+  @override
+  String get makeBackup => '백업 만들기';
+
+  @override
+  String get contact => '문의하기';
+
+  @override
+  String get privacy => '개인정보 처리방침';
+
+  @override
+  String get terms => '이용 약관';
+
+  @override
+  String get openSource => '오픈소스';
+
+  @override
+  String get version => '버전';
+
+  @override
+  String get eraseAll => '모두 지우기';
+
+  @override
+  String get eraseAsk => '모두 지울까요?';
+
+  @override
+  String get eraseAskBody =>
+      '사진, 친구, 내 이름표를 이 휴대폰과 서버에서 지워요. 되돌릴 수 없어요.\n친구가 이미 받은 사진은 친구 휴대폰에 남아요.';
+
+  @override
+  String get eraseAskMoved => '이 휴대폰의 사진을 모두 지워요. 되돌릴 수 없어요.\n새 휴대폰의 것은 그대로예요.';
+
+  @override
+  String get erasing => '지우는 중이에요';
+
+  @override
+  String get eraseFailed => '지우지 못했어요. 다시 해 주세요.';
+
+  @override
+  String get changePhoto => '사진 바꾸기';
+
+  @override
+  String get removePhoto => '사진 빼기';
+
+  @override
+  String get changeMeBody => '친구들에게도 바뀐 이름과 사진이 보여요.';
+
+  @override
+  String get badName => '이 이름은 쓸 수 없어요';
+
+  @override
+  String get blockedBody => '차단한 사람은 사진, 반응, 초대를 보낼 수 없어요. 차단한 것은 알려 주지 않아요.';
+
+  @override
+  String get blockedEmpty => '차단한 사람이 없어요';
+
+  @override
+  String unblocked(String name) {
+    return '$name님의 차단을 풀었어요';
+  }
+
+  @override
+  String get cutoutsBody => '눌러서 지워요. 이미 붙인 사진에는 그대로 남아요.';
+
+  @override
+  String get cutoutsEmpty => '오려 둔 사진이 없어요';
+
+  @override
+  String cutout(int n) {
+    return '오려 둔 사진 $n';
+  }
+
+  @override
+  String get cutoutAsk => '이 오린 사진을 지울까요?';
+
+  @override
+  String get backupTitle => '새 휴대폰으로 옮길 때 써요';
+
+  @override
+  String get backupBody =>
+      '사진, 친구, 내 이름표를 파일 하나에 담아 비밀번호로 잠가요. 비밀번호를 잊으면 아무도 열 수 없어요.';
+
+  @override
+  String get newPassword => '비밀번호 (8글자 이상)';
+
+  @override
+  String get passwordAgain => '한 번 더';
+
+  @override
+  String get passwordDiffers => '두 비밀번호가 달라요';
+
+  @override
+  String get makeBackupFile => '백업 파일 만들기';
+
+  @override
+  String get backupMaking => '담는 중이에요';
+
+  @override
+  String get backupDone => '백업 파일을 만들었어요. 비밀번호를 꼭 기억해 주세요.';
+
+  @override
+  String get backupFailed => '백업 파일을 만들지 못했어요. 휴대폰에 자리가 있는지 봐 주세요.';
+
+  @override
+  String get restore => '백업에서 가져오기';
+
+  @override
+  String get restoreTitle => '백업의 비밀번호를 적어 주세요';
+
+  @override
+  String get restoreBody => '가져오면 옛 휴대폰에서는 더 보내고 받을 수 없어요.';
+
+  @override
+  String get password => '비밀번호';
+
+  @override
+  String get restoreGo => '가져오기';
+
+  @override
+  String get restoring => '가져오는 중이에요';
+
+  @override
+  String get restorePassword => '비밀번호가 맞지 않아요';
+
+  @override
+  String get restoreDamaged => '파일이 깨져서 가져올 수 없어요';
+
+  @override
+  String get restoreNotBackup => 'MEMORY 백업 파일이 아니에요';
+
+  @override
+  String get restoreNewer => '더 새로운 MEMORY에서 만든 백업이에요. 앱을 업데이트해 주세요.';
+
+  @override
+  String get restoreFailed => '가져오지 못했어요. 휴대폰에 자리가 있는지 봐 주세요.';
+
+  @override
+  String get movedTitle => '다른 휴대폰으로 옮겼어요';
+
+  @override
+  String get movedPageBody => '이제 새 휴대폰에서 주고받아요.\n이 휴대폰의 사진은 그대로 볼 수 있어요.';
+
+  @override
+  String get seePhotos => '사진 보기';
+
+  @override
+  String get eraseHere => '이 휴대폰에서 모두 지우기';
+
+  @override
+  String get more => '더 보기';
+
+  @override
+  String get report => '신고하기';
+
+  @override
+  String get reportTitle => '무엇이 문제인가요';
+
+  @override
+  String get reportAbuse => '괴롭히거나 겁을 줘요';
+
+  @override
+  String get reportSexual => '성적인 내용이에요';
+
+  @override
+  String get reportDanger => '폭력적이거나 위험해요';
+
+  @override
+  String get reportSpam => '광고나 사기예요';
+
+  @override
+  String get reportOther => '다른 이유예요';
+
+  @override
+  String get reportBody =>
+      '신고하면 이 사진의 앞면과 뒷면, 보낸 사람의 이름표가 운영자만 열 수 있게 잠겨서 전달돼요. 누가 신고했는지는 상대에게 알려 주지 않아요.';
+
+  @override
+  String get reportAgree => '이 사진을 운영자에게 보내요';
+
+  @override
+  String get reporting => '신고하는 중이에요';
+
+  @override
+  String get reported => '신고했어요';
+
+  @override
+  String get reportedAsk => '사진은 이 휴대폰에서 지웠어요.\n이 사람을 차단할까요?';
+
+  @override
+  String get reportedBody => '사진은 이 휴대폰에서 지웠어요.';
+
+  @override
+  String get reportedGuestBody => '사진은 저장하지 않았어요.';
+
+  @override
+  String get noBlock => '차단하지 않기';
+
+  @override
+  String get noReports => '지금은 신고를 보낼 수 없어요';
+
+  @override
+  String get tooManyReports => '오늘은 더 신고할 수 없어요. 내일 다시 해 주세요.';
+
+  @override
+  String get arrivedFirst => '첫 사진이 도착했어요';
+
+  @override
+  String firstTitle(String name) {
+    return '$name님이 보낸 첫 사진이에요';
+  }
+
+  @override
+  String get firstGuestTitle => '링크로 받은 사진이에요';
+
+  @override
+  String get firstBody => '아는 사람이 보낸 것이 맞으면 열어 보세요.';
+
+  @override
+  String get sensitiveTitle => '민감할 수 있는 사진이에요';
+
+  @override
+  String get sensitiveBody => '이 휴대폰이 사진을 살펴봤어요.\n결과는 밖으로 보내지 않아요.';
+
+  @override
+  String openedBy(String names) {
+    return '열어 봤어요: $names';
+  }
+
+  @override
+  String get badWords => '심한 욕설이 있어 보낼 수 없어요. 글을 고쳐 주세요.';
+
+  @override
+  String get reactionsHeavy => '이 사진에는 반응이 가득 찼어요. 새 사진으로 이어 가 보세요.';
 }

@@ -35,12 +35,17 @@ class Friends extends ChangeNotifier {
   }) async {
     final friends = Friends._(sodium, keys, repository, connect);
     friends._me = await repository.me();
+    friends._moved = await repository.setting(_movedKey) != null;
+    friends._tellSeen = await repository.setting(_seenKey) != null;
     final key = await keys.read();
     if (friends._me == null) {
       // 앱을 지웠다 다시 깔면 iPhone에 옛 열쇠만 남는다.
       if (key != null) await keys.delete();
     } else if (key != null) {
-      friends._post = connect(Identity.decode(sodium, key));
+      friends._post = friends._opened(
+        Identity.decode(sodium, key),
+        claim: await repository.setting(claimKey) != null,
+      );
     }
     await friends._load();
     return friends;
@@ -50,6 +55,86 @@ class Friends extends ChangeNotifier {
   final KeyStore _keys;
   final FriendRepository _repository;
   final PostOffice Function(Identity) _connect;
+
+  /// 백업을 가져왔고, 서버에서 이름표를 아직 이어받지 않았다.
+  static const claimKey = 'claim';
+  static const _movedKey = 'moved', _seenKey = 'seen';
+
+  /// 이 휴대폰에만 맞는 것. 백업에 넣지 않는다.
+  static const ownKeys = {claimKey, _movedKey};
+
+  PostOffice _opened(Identity me, {bool claim = false}) {
+    final post = _connect(me)..onMoved = _onMoved;
+    if (claim) post.onClaimed = () => _repository.set(claimKey, null);
+    return post;
+  }
+
+  /// 다른 휴대폰이 이 이름표를 이어받았다. 주고받을 수 없고 사진만 볼 수 있다.
+  bool get moved => _moved;
+  bool _moved = false;
+
+  Future<void> _onMoved() async {
+    if (_moved) return;
+    _moved = true;
+    await _repository.set(_movedKey, '1');
+    notifyListeners();
+  }
+
+  /// 받은 사진을 열면 보낸 친구에게 알릴지. 처음에는 꺼져 있다.
+  bool get tellSeen => _tellSeen;
+  bool _tellSeen = false;
+
+  Future<void> setTellSeen(bool value) async {
+    await _repository.set(_seenKey, value ? '1' : null);
+    _tellSeen = value;
+    notifyListeners();
+  }
+
+  /// 이름이나 사진을 바꾼다. 친구들에게는 [Mail.tell]이 알린다.
+  Future<void> change(String name, Uint8List? photo) async {
+    final now = office.now().millisecondsSinceEpoch;
+    final last = _me!.version;
+    final me = Me(
+      name: name,
+      photo: photo,
+      version: now > last ? now : last + 1,
+    );
+    await _repository.setMe(me);
+    await _repository.retireInvites();
+    _me = me;
+    notifyListeners();
+  }
+
+  /// 바뀐 내 이름과 사진을 아직 모르는 친구들.
+  Future<List<Friend>> untold() async => [
+    for (final uid in await _repository.untold(_me!.version)) ?find(uid),
+  ];
+
+  Future<void> setTold(Iterable<Friend> to, int version) =>
+      _repository.setTold([for (final f in to) f.uid], version);
+
+  /// 친구가 바꾼 이름과 사진을 적는다. 믿을 수 없으면 [FormatException].
+  Future<void> receiveProfile(
+    Friend from,
+    Map<String, dynamic> json,
+    int version,
+  ) async {
+    final name = cleanName('${json['name'] ?? ''}');
+    if (json['v'] != 1 || name.isEmpty) {
+      throw const FormatException('Bad profile');
+    }
+    final photo = switch (json['photo']) {
+      final String photo => Intro.checkPhoto(base64.decode(photo)),
+      _ => null,
+    };
+    await _repository.setProfile(from.uid, name, photo, version);
+    await _load();
+  }
+
+  List<Friend> get blocked => [
+    for (final f in _all)
+      if (f.state == FriendState.blocked) f,
+  ];
 
   Me? _me;
   PostOffice? _post;
@@ -97,10 +182,13 @@ class Friends extends ChangeNotifier {
     // 이름이 없어 다음에 켤 때 열쇠를 지우고 처음부터 다시 한다.
     await _repository.endAll();
     await _keys.write(identity.encode());
+    await _repository.set(_movedKey, null);
+    await _repository.set(claimKey, null);
     await _repository.setMe(me);
     _me = me;
+    _moved = false;
     _post?.close();
-    _post = _connect(identity);
+    _post = _opened(identity);
     await _load();
   }
 
@@ -110,6 +198,9 @@ class Friends extends ChangeNotifier {
     boxPublic: _identity.boxPublic,
     photo: _me!.photo,
   );
+
+  /// 서버와 더는 이야기하지 않는다.
+  void stop() => _post?.close();
 
   PostOffice get office => _post ?? (throw StateError('Not started'));
   Identity get _identity => office.me;

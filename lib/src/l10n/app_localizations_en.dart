@@ -638,4 +638,287 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkBlocked => 'This photo is from someone you blocked';
+
+  @override
+  String get settings => 'Settings';
+
+  @override
+  String get changeMe => 'Change name and photo';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get on => 'On';
+
+  @override
+  String get off => 'Off';
+
+  @override
+  String get tellSeen => 'Let friends know I opened';
+
+  @override
+  String get tellSeenBody =>
+      'When this is on, the friend who sent a photo is told the first time you open it. You see when friends open yours only if they turn this on.';
+
+  @override
+  String get blockedPeople => 'Blocked people';
+
+  @override
+  String peopleCount(int n) {
+    return '$n';
+  }
+
+  @override
+  String get cutouts => 'Saved cutouts';
+
+  @override
+  String photoCount(int n) {
+    return '$n';
+  }
+
+  @override
+  String get makeBackup => 'Make a backup';
+
+  @override
+  String get contact => 'Contact us';
+
+  @override
+  String get privacy => 'Privacy policy';
+
+  @override
+  String get terms => 'Terms of use';
+
+  @override
+  String get openSource => 'Open source';
+
+  @override
+  String get version => 'Version';
+
+  @override
+  String get eraseAll => 'Erase everything';
+
+  @override
+  String get eraseAsk => 'Erase everything?';
+
+  @override
+  String get eraseAskBody =>
+      'Your photos, friends and name tag will be erased from this phone and our server. This can’t be undone.\nPhotos friends already received stay on their phones.';
+
+  @override
+  String get eraseAskMoved =>
+      'All photos on this phone will be erased. This can’t be undone.\nEverything on your new phone stays.';
+
+  @override
+  String get erasing => 'Erasing';
+
+  @override
+  String get eraseFailed => 'Couldn’t erase. Please try again.';
+
+  @override
+  String get changePhoto => 'Change photo';
+
+  @override
+  String get removePhoto => 'Remove photo';
+
+  @override
+  String get changeMeBody => 'Your friends will see the new name and photo.';
+
+  @override
+  String get badName => 'You can’t use this name';
+
+  @override
+  String get blockedBody =>
+      'Blocked people can’t send you photos, reactions or invites. They aren’t told.';
+
+  @override
+  String get blockedEmpty => 'You haven’t blocked anyone';
+
+  @override
+  String unblocked(String name) {
+    return 'Unblocked $name';
+  }
+
+  @override
+  String get cutoutsBody =>
+      'Tap to delete. Photos that already use one keep it.';
+
+  @override
+  String get cutoutsEmpty => 'No saved cutouts';
+
+  @override
+  String cutout(int n) {
+    return 'Cutout $n';
+  }
+
+  @override
+  String get cutoutAsk => 'Delete this cutout?';
+
+  @override
+  String get backupTitle => 'For moving to a new phone';
+
+  @override
+  String get backupBody =>
+      'Your photos, friends and name tag go into one file, locked with a password. If you forget it, no one can open the file.';
+
+  @override
+  String get newPassword => 'Password (8 or more)';
+
+  @override
+  String get passwordAgain => 'Once more';
+
+  @override
+  String get passwordDiffers => 'The passwords don’t match';
+
+  @override
+  String get makeBackupFile => 'Make backup file';
+
+  @override
+  String get backupMaking => 'Packing';
+
+  @override
+  String get backupDone => 'Backup file made. Please remember the password.';
+
+  @override
+  String get backupFailed =>
+      'Couldn’t make the backup file. Check that your phone has space.';
+
+  @override
+  String get restore => 'Restore from a backup';
+
+  @override
+  String get restoreTitle => 'Enter the password you chose for the backup';
+
+  @override
+  String get restoreBody => 'Your old phone will no longer send or receive.';
+
+  @override
+  String get password => 'Password';
+
+  @override
+  String get restoreGo => 'Restore';
+
+  @override
+  String get restoring => 'Restoring';
+
+  @override
+  String get restorePassword => 'Wrong password';
+
+  @override
+  String get restoreDamaged => 'The file is damaged and can’t be restored';
+
+  @override
+  String get restoreNotBackup => 'This isn’t a MEMORY backup file';
+
+  @override
+  String get restoreNewer =>
+      'This backup is from a newer MEMORY. Please update the app.';
+
+  @override
+  String get restoreFailed =>
+      'Couldn’t restore. Check that your phone has space.';
+
+  @override
+  String get movedTitle => 'You moved to another phone';
+
+  @override
+  String get movedPageBody =>
+      'You now send and receive on the new phone.\nYou can still look at the photos here.';
+
+  @override
+  String get seePhotos => 'See photos';
+
+  @override
+  String get eraseHere => 'Erase everything on this phone';
+
+  @override
+  String get more => 'More';
+
+  @override
+  String get report => 'Report';
+
+  @override
+  String get reportTitle => 'What’s wrong?';
+
+  @override
+  String get reportAbuse => 'Bullying or threats';
+
+  @override
+  String get reportSexual => 'Sexual content';
+
+  @override
+  String get reportDanger => 'Violent or dangerous';
+
+  @override
+  String get reportSpam => 'Ads or a scam';
+
+  @override
+  String get reportOther => 'Something else';
+
+  @override
+  String get reportBody =>
+      'The front and back of this photo and the sender’s name tag are sent, locked so only our team can open them. The sender isn’t told who reported.';
+
+  @override
+  String get reportAgree => 'Send this photo to the team';
+
+  @override
+  String get reporting => 'Reporting';
+
+  @override
+  String get reported => 'Reported';
+
+  @override
+  String get reportedAsk =>
+      'The photo was deleted from this phone.\nBlock this person?';
+
+  @override
+  String get reportedBody => 'The photo was deleted from this phone.';
+
+  @override
+  String get reportedGuestBody => 'The photo wasn’t saved.';
+
+  @override
+  String get noBlock => 'Don’t block';
+
+  @override
+  String get noReports => 'Reports can’t be sent right now';
+
+  @override
+  String get tooManyReports =>
+      'You can’t report more today. Please try again tomorrow.';
+
+  @override
+  String get arrivedFirst => 'Your first photo arrived';
+
+  @override
+  String firstTitle(String name) {
+    return 'The first photo from $name';
+  }
+
+  @override
+  String get firstGuestTitle => 'A photo from a link';
+
+  @override
+  String get firstBody => 'Open it if you know who sent it.';
+
+  @override
+  String get sensitiveTitle => 'This photo may be sensitive';
+
+  @override
+  String get sensitiveBody =>
+      'Your phone checked it.\nThe result never leaves your phone.';
+
+  @override
+  String openedBy(String names) {
+    return 'Opened by $names';
+  }
+
+  @override
+  String get badWords =>
+      'It has strong language, so it can’t be sent. Please change the text.';
+
+  @override
+  String get reactionsHeavy =>
+      'This photo is full of reactions. Keep going with a new photo.';
 }

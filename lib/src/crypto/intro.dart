@@ -140,7 +140,7 @@ class Intro {
         signPublic: signPublic,
         boxPublic: decodeId(box, 32),
         photo: switch (map['photo']) {
-          final String photo => _checkPhoto(base64.decode(photo)),
+          final String photo => checkPhoto(base64.decode(photo)),
           _ => null,
         },
       );
@@ -149,7 +149,7 @@ class Intro {
   }
 
   /// 펼치면 아주 커지는 그림과 깨진 그림을 막는다. 그런 사진은 없는 것으로 친다.
-  static Uint8List? _checkPhoto(Uint8List bytes) {
+  static Uint8List? checkPhoto(Uint8List bytes) {
     try {
       final info = img.JpegDecoder().startDecode(bytes);
       return info != null &&

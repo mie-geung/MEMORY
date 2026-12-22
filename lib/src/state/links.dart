@@ -11,6 +11,7 @@ import '../crypto/intro.dart';
 import '../crypto/package.dart';
 import '../data/file_store.dart';
 import '../data/mail_repository.dart';
+import '../models/bad_words.dart';
 import '../models/card_link.dart';
 import '../models/friend.dart';
 import '../models/photo_card.dart';
@@ -39,12 +40,19 @@ class LinkedCard {
 
 /// 앱 밖으로 보내는 링크를 만들고, 받은 링크를 연다.
 class Links {
-  Links(this._library, this._friends, this._repository, this._now);
+  Links(
+    this._library,
+    this._friends,
+    this._repository,
+    this._now,
+    this._isSensitive,
+  );
 
   final Library _library;
   final Friends _friends;
   final MailRepository _repository;
   final DateTime Function() _now;
+  final Future<bool> Function(List<String> paths) _isSensitive;
 
   /// 서버가 링크를 두는 날. 답에 적힌 때를 쓰고, 화면의 말에만 쓴다.
   static const days = 7;
@@ -84,12 +92,14 @@ class Links {
     if (invite != null) ...[invite.id, encodeId(invite.secret)],
   ].join(' ');
 
-  /// [card]를 여는 링크를 만들어 올린다. 너무 크면 [TooBig].
+  /// [card]를 여는 링크를 만들어 올린다. 너무 크면 [TooBig], 심한 욕설이 있으면
+  /// [BadWords].
   Future<CardLink> create(PhotoCard card) async {
     final open = {for (final l in _library.linksOf(card.id, _now())) l.id};
     if (_unused.remove(card.id) case final link? when open.contains(link.id)) {
       return link;
     }
+    checkWords(card);
     final package = await CardPackage.pack(card, _library.files.readIfExists);
     final key = _sodium.randombytes.buf(32);
     final invite = await _invite();
@@ -272,7 +282,11 @@ class Links {
       }
       return LinkedCard(
         link: link,
-        card: card,
+        card: card.copyWith(
+          sensitive: await _isSensitive([
+            for (final name in files.keys) _library.files.file(name).path,
+          ]),
+        ),
         name: owner.name,
         invite: from == _friends.office.me.uid ? null : invite,
       );
@@ -281,12 +295,14 @@ class Links {
   }
 
   /// 친구가 된 다음 모음에 넣는다. 같은 링크를 두 번 열어도 한 장이다.
-  Future<String> adopt(LinkedCard guest) async {
+  /// 이미 열어 보고 친구가 됐으면 [seen]이다.
+  Future<String> adopt(LinkedCard guest, {bool seen = false}) async {
     final card = guest.card;
     final known = await _repository.receivedCard(card.from!, guest.link.id);
     if (known != null) return known;
     await _repository.receive(card, guest.link.id);
     _library.add(card.info);
+    if (seen) await _library.markSeen(card.info);
     await _friends.refresh();
     return card.id;
   }

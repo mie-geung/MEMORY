@@ -347,5 +347,132 @@
   "linkBrokenBody": "링크가 잘렸을 수 있어요.\n보낸 사람에게 다시 보내 달라고 해 주세요.",
   "linkNewer": "앱을 업데이트해 주세요",
   "linkNewerBody": "더 새로운 MEMORY에서 만든 사진이에요.\n업데이트하면 볼 수 있어요.",
-  "linkBlocked": "차단한 사람의 사진이에요"
+  "linkBlocked": "차단한 사람의 사진이에요",
+  "settings": "설정",
+  "changeMe": "이름과 사진 바꾸기",
+  "notifications": "알림",
+  "on": "켜짐",
+  "off": "꺼짐",
+  "tellSeen": "'열어 봤어요' 알리기",
+  "tellSeenBody": "켜면 받은 사진을 처음 열 때 보낸 친구에게 알려요. 내가 보낸 사진을 친구가 열었는지는 친구가 켰을 때만 보여요.",
+  "blockedPeople": "차단한 사람",
+  "peopleCount": "{n}명",
+  "@peopleCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cutouts": "오려 둔 사진",
+  "photoCount": "{n}장",
+  "@photoCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "makeBackup": "백업 만들기",
+  "contact": "문의하기",
+  "privacy": "개인정보 처리방침",
+  "terms": "이용 약관",
+  "openSource": "오픈소스",
+  "version": "버전",
+  "eraseAll": "모두 지우기",
+  "eraseAsk": "모두 지울까요?",
+  "eraseAskBody": "사진, 친구, 내 이름표를 이 휴대폰과 서버에서 지워요. 되돌릴 수 없어요.\n친구가 이미 받은 사진은 친구 휴대폰에 남아요.",
+  "eraseAskMoved": "이 휴대폰의 사진을 모두 지워요. 되돌릴 수 없어요.\n새 휴대폰의 것은 그대로예요.",
+  "erasing": "지우는 중이에요",
+  "eraseFailed": "지우지 못했어요. 다시 해 주세요.",
+  "changePhoto": "사진 바꾸기",
+  "removePhoto": "사진 빼기",
+  "changeMeBody": "친구들에게도 바뀐 이름과 사진이 보여요.",
+  "badName": "이 이름은 쓸 수 없어요",
+  "blockedBody": "차단한 사람은 사진, 반응, 초대를 보낼 수 없어요. 차단한 것은 알려 주지 않아요.",
+  "blockedEmpty": "차단한 사람이 없어요",
+  "unblocked": "{name}님의 차단을 풀었어요",
+  "@unblocked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cutoutsBody": "눌러서 지워요. 이미 붙인 사진에는 그대로 남아요.",
+  "cutoutsEmpty": "오려 둔 사진이 없어요",
+  "cutout": "오려 둔 사진 {n}",
+  "@cutout": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cutoutAsk": "이 오린 사진을 지울까요?",
+  "backupTitle": "새 휴대폰으로 옮길 때 써요",
+  "backupBody": "사진, 친구, 내 이름표를 파일 하나에 담아 비밀번호로 잠가요. 비밀번호를 잊으면 아무도 열 수 없어요.",
+  "newPassword": "비밀번호 (8글자 이상)",
+  "passwordAgain": "한 번 더",
+  "passwordDiffers": "두 비밀번호가 달라요",
+  "makeBackupFile": "백업 파일 만들기",
+  "backupMaking": "담는 중이에요",
+  "backupDone": "백업 파일을 만들었어요. 비밀번호를 꼭 기억해 주세요.",
+  "backupFailed": "백업 파일을 만들지 못했어요. 휴대폰에 자리가 있는지 봐 주세요.",
+  "restore": "백업에서 가져오기",
+  "restoreTitle": "백업의 비밀번호를 적어 주세요",
+  "restoreBody": "가져오면 옛 휴대폰에서는 더 보내고 받을 수 없어요.",
+  "password": "비밀번호",
+  "restoreGo": "가져오기",
+  "restoring": "가져오는 중이에요",
+  "restorePassword": "비밀번호가 맞지 않아요",
+  "restoreDamaged": "파일이 깨져서 가져올 수 없어요",
+  "restoreNotBackup": "MEMORY 백업 파일이 아니에요",
+  "restoreNewer": "더 새로운 MEMORY에서 만든 백업이에요. 앱을 업데이트해 주세요.",
+  "restoreFailed": "가져오지 못했어요. 휴대폰에 자리가 있는지 봐 주세요.",
+  "movedTitle": "다른 휴대폰으로 옮겼어요",
+  "movedPageBody": "이제 새 휴대폰에서 주고받아요.\n이 휴대폰의 사진은 그대로 볼 수 있어요.",
+  "seePhotos": "사진 보기",
+  "eraseHere": "이 휴대폰에서 모두 지우기",
+  "more": "더 보기",
+  "report": "신고하기",
+  "reportTitle": "무엇이 문제인가요",
+  "reportAbuse": "괴롭히거나 겁을 줘요",
+  "reportSexual": "성적인 내용이에요",
+  "reportDanger": "폭력적이거나 위험해요",
+  "reportSpam": "광고나 사기예요",
+  "reportOther": "다른 이유예요",
+  "reportBody": "신고하면 이 사진의 앞면과 뒷면, 보낸 사람의 이름표가 운영자만 열 수 있게 잠겨서 전달돼요. 누가 신고했는지는 상대에게 알려 주지 않아요.",
+  "reportAgree": "이 사진을 운영자에게 보내요",
+  "reporting": "신고하는 중이에요",
+  "reported": "신고했어요",
+  "reportedAsk": "사진은 이 휴대폰에서 지웠어요.\n이 사람을 차단할까요?",
+  "reportedBody": "사진은 이 휴대폰에서 지웠어요.",
+  "reportedGuestBody": "사진은 저장하지 않았어요.",
+  "noBlock": "차단하지 않기",
+  "noReports": "지금은 신고를 보낼 수 없어요",
+  "tooManyReports": "오늘은 더 신고할 수 없어요. 내일 다시 해 주세요.",
+  "arrivedFirst": "첫 사진이 도착했어요",
+  "firstTitle": "{name}님이 보낸 첫 사진이에요",
+  "@firstTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "firstGuestTitle": "링크로 받은 사진이에요",
+  "firstBody": "아는 사람이 보낸 것이 맞으면 열어 보세요.",
+  "sensitiveTitle": "민감할 수 있는 사진이에요",
+  "sensitiveBody": "이 휴대폰이 사진을 살펴봤어요.\n결과는 밖으로 보내지 않아요.",
+  "openedBy": "열어 봤어요: {names}",
+  "@openedBy": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "badWords": "심한 욕설이 있어 보낼 수 없어요. 글을 고쳐 주세요.",
+  "reactionsHeavy": "이 사진에는 반응이 가득 찼어요. 새 사진으로 이어 가 보세요."
 }

@@ -21,6 +21,9 @@ class CardAssets {
   double get _area => pixelRatio * pixelRatio / 9;
 
   final Map<String, ui.Image> _images = {};
+
+  /// 자리가 모자라 줄여 읽은 것. 자리가 나면 다시 읽는다.
+  final _reduced = <String>{};
   bool _disposed = false;
   int _run = 0;
 
@@ -74,7 +77,11 @@ class CardAssets {
     for (final MapEntry(key: name, value: size) in wanted.entries) {
       final room = math.max(1, (size * part).floor());
       final old = _images[name];
-      if (old != null && _size(old) <= room) continue;
+      if (old != null &&
+          _size(old) <= room &&
+          !(_reduced.contains(name) && room > _size(old) * 1.1)) {
+        continue;
+      }
       final image = await _read(name, files, room);
       if (_disposed || run != _run) {
         image?.dispose();
@@ -83,6 +90,8 @@ class CardAssets {
       if (image == null) continue;
       old?.dispose();
       _images[name] = image;
+      // 파일이 이보다 작으면 [room]에 한참 못 미친다.
+      _size(image) > room * .9 ? _reduced.add(name) : _reduced.remove(name);
     }
     return !_disposed;
   }

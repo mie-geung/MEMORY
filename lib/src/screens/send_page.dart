@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 
-import '../crypto/package.dart' show TooBig;
+import '../crypto/package.dart' show ReactionsFull, TooBig;
 import '../l10n/app_localizations.dart';
+import '../models/bad_words.dart';
 import '../models/friend.dart';
 import '../models/photo_card.dart';
 import '../models/reaction.dart';
@@ -33,6 +34,9 @@ Future<void> sendCard(
   ScaffoldMessenger.of(context).removeCurrentSnackBar();
   final mail = MailScope.read(context);
   final l = AppLocalizations.of(context);
+  if (FriendsScope.read(context).moved) {
+    return showMessage(context, l.movedBody);
+  }
   final mid = await Navigator.push(
     context,
     fadeRoute<String>(SendPage(card: card, reaction: reaction)),
@@ -197,6 +201,8 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
       }
     } on TooBig {
       problem = l.tooBig;
+    } on BadWords {
+      problem = l.badWords;
     } on FormatException {
       problem = l.cardUnreadable;
     } on PostError catch (e) {
@@ -238,6 +244,10 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
       return;
     } on TooBig {
       if (mounted) showMessage(context, l.tooBig);
+    } on ReactionsFull {
+      if (mounted) showMessage(context, l.reactionsHeavy);
+    } on BadWords {
+      if (mounted) showMessage(context, l.badWords);
     } on FormatException {
       if (mounted) showMessage(context, l.cardUnreadable);
     } on Exception {

@@ -459,6 +459,12 @@ func TestPush(t *testing.T) {
 	}
 	a.send(newID(), "", b)
 	pushed("PUSH_PHOTO " + token)
+	// 조용한 봉투는 우편함에만 들어간다. 알렸다면 다음 알림보다 먼저 온다.
+	a.want(200, "POST", "/v1/messages", map[string]any{"mid": newID(), "quiet": true,
+		"envelopes": []envelope{{To: b.uid, Sealed: []byte("x")}}})
+	if len(b.inbox()) != 2 {
+		t.Error("the quiet envelope is gone")
+	}
 	c := o.phone()
 	c.want(204, "POST", "/v1/invites/"+b.invite()+"/accept", sealedBody{[]byte("x")})
 	pushed("PUSH_FRIEND " + token)

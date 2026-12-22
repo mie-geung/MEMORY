@@ -86,10 +86,12 @@ Future<void> discardLeftovers(List<Directory> folders) async {
     r'^(image_picker_|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})',
     caseSensitive: false,
   );
+  // 보내고 남은 백업 파일.
+  bool mine(String name) => picked.hasMatch(name) || name.endsWith('.memory');
   for (final folder in folders) {
     try {
       await for (final entry in folder.list()) {
-        if (picked.hasMatch(p.basename(entry.path))) {
+        if (mine(p.basename(entry.path))) {
           await entry.delete(recursive: true);
         }
       }

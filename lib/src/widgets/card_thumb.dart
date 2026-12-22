@@ -7,6 +7,7 @@ import '../render/card_assets.dart';
 import '../render/side_painter.dart';
 import '../state/library.dart';
 import '../theme/memory_colors.dart';
+import 'veil.dart';
 
 /// 목록에 놓이는 카드 앞면. 가운데를 기준으로 꽉 채워 자른다.
 ///
@@ -17,7 +18,11 @@ class CardThumb extends StatefulWidget {
     required this.card,
     required this.radius,
     this.drawing,
+    this.blurred = false,
   });
+
+  /// 아직 열지 않은, 가려야 할 사진.
+  final bool blurred;
 
   final CardInfo card;
   final double radius;
@@ -104,30 +109,34 @@ class _CardThumbState extends State<CardThumb> {
       child: ColoredBox(
         color: MemoryColors.line,
         child: SizedBox.expand(
-          child: preview != null
-              ? LayoutBuilder(
-                  builder: (context, box) => Image.file(
-                    preview,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    cacheWidth:
-                        (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                            .round(),
-                    errorBuilder: (_, _, _) => const SizedBox(),
-                  ),
-                )
-              : card != null && assets != null
-              ? FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      size: canvasSize,
-                      painter: SidePainter(card, CardSide.front, assets),
+          child: Blurred(
+            on: widget.blurred,
+            child: preview != null
+                ? LayoutBuilder(
+                    builder: (context, box) => Image.file(
+                      preview,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      cacheWidth:
+                          (box.maxWidth *
+                                  MediaQuery.devicePixelRatioOf(context))
+                              .round(),
+                      errorBuilder: (_, _, _) => const SizedBox(),
                     ),
-                  ),
-                )
-              : null,
+                  )
+                : card != null && assets != null
+                ? FittedBox(
+                    fit: BoxFit.cover,
+                    clipBehavior: Clip.hardEdge,
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: canvasSize,
+                        painter: SidePainter(card, CardSide.front, assets),
+                      ),
+                    ),
+                  )
+                : const SizedBox(),
+          ),
         ),
       ),
     );

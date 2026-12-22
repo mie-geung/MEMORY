@@ -10,9 +10,9 @@ abstract interface class KeyStore {
 /// iPhone은 Keychain, Android는 Keystore로 잠근 파일.
 /// 백업이나 다른 기기로 옮겨 가지 않고, 휴대폰을 켜고 한 번 잠금을 푼 뒤에 읽힌다.
 class SecureKeyStore implements KeyStore {
-  const SecureKeyStore();
+  const SecureKeyStore([this._key = 'identity']);
 
-  static const _key = 'identity';
+  final String _key;
   static const _storage = FlutterSecureStorage(
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,

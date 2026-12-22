@@ -13,6 +13,7 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		0B1EC7682EC3CC0700C636F2 /* ObjectCutter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1EC7672EC3CC0400C636F2 /* ObjectCutter.swift */; };
+		5E5171682EC3CC0700C636F2 /* Sensitivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5171672EC3CC0400C636F2 /* Sensitivity.swift */; };
 		5A60010130F0000100000001 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A60010130F0000100000002 /* Push.swift */; };
 		5A60010130F0000100000003 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A60010130F0000100000004 /* Localizable.strings */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -57,6 +58,7 @@
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		0B1EC7672EC3CC0400C636F2 /* ObjectCutter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectCutter.swift; sourceTree = "<group>"; };
+		5E5171672EC3CC0400C636F2 /* Sensitivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sensitivity.swift; sourceTree = "<group>"; };
 		5A60010130F0000100000002 /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
 		5A60010130F0000100000005 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		5A60010130F0000100000006 /* ko */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -135,6 +137,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				0B1EC7672EC3CC0400C636F2 /* ObjectCutter.swift */,
+				5E5171672EC3CC0400C636F2 /* Sensitivity.swift */,
 				5A60010130F0000100000002 /* Push.swift */,
 				5A60010130F0000100000007 /* Runner.entitlements */,
 				5A60010130F0000100000004 /* Localizable.strings */,
@@ -304,6 +307,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				0B1EC7682EC3CC0700C636F2 /* ObjectCutter.swift in Sources */,
+				5E5171682EC3CC0700C636F2 /* Sensitivity.swift in Sources */,
 				5A60010130F0000100000001 /* Push.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

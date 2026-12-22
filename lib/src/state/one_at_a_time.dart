@@ -8,6 +8,9 @@ class OneAtATime<T> {
   Future<T>? _running;
   Future<T>? _next;
 
+  /// 지금 도는 일. 없으면 null.
+  Future<T>? get running => _running;
+
   /// 도는 중에 여러 번 불러도 다음 한 번을 함께 기다린다.
   Future<T> call() {
     if (_next case final next?) return next;
