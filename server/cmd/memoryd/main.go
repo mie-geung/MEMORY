@@ -1,0 +1,106 @@
+// memoryd는 MEMORY 우체국 서버다. 맥에서는 `go run ./cmd/memoryd`로 켠다.
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	stdlog "log"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/mie-geung/MEMORY/server/internal/post"
+)
+
+func env(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(log); err != nil {
+		log.Error("stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// 포트를 쓸 수 없으면 맡은 것을 건드리기 전에 멈춘다.
+	listener, err := net.Listen("tcp", env("MEMORY_ADDR", "127.0.0.1:8080"))
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	server, err := post.New(post.Config{
+		Dir:                env("MEMORY_DIR", "data"),
+		Log:                log,
+		IPHeader:           os.Getenv("MEMORY_IP_HEADER"),
+		AppleAppID:         os.Getenv("MEMORY_APPLE_APP_ID"),
+		AndroidFingerprint: os.Getenv("MEMORY_ANDROID_FINGERPRINT"),
+		StoreURL:           os.Getenv("MEMORY_STORE_URL"),
+	})
+	if err != nil {
+		return err
+	}
+	web := &http.Server{
+		Handler:           server,
+		ReadHeaderTimeout: 10 * time.Second,
+		// 느린 휴대폰도 12MB를 주고받을 수 있게 넉넉히 둔다.
+		ReadTimeout:    5 * time.Minute,
+		WriteTimeout:   5 * time.Minute,
+		IdleTimeout:    2 * time.Minute,
+		MaxHeaderBytes: 16 << 10,
+		// 기본 기록에는 IP가 섞인다. 요청과 오류는 post가 따로 기록한다.
+		ErrorLog: stdlog.New(io.Discard, "", 0),
+	}
+
+	failed := make(chan error, 1)
+	go func() { failed <- web.Serve(listener) }()
+	log.Info("listening", "addr", listener.Addr().String())
+
+	cleaned := make(chan struct{})
+	go func() {
+		defer close(cleaned)
+		clean(ctx, log, server)
+	}()
+
+	select {
+	case err = <-failed:
+		stop()
+	case <-ctx.Done():
+		wait, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err = web.Shutdown(wait); errors.Is(err, context.DeadlineExceeded) {
+			err = web.Close()
+		}
+	}
+	<-cleaned
+	return errors.Join(err, server.Close())
+}
+
+// clean은 켤 때와 한 시간마다 오래된 것을 지우고 하루 한 번 백업한다.
+func clean(ctx context.Context, log *slog.Logger, server *post.Server) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		if err := errors.Join(server.Sweep(ctx), server.Backup(ctx)); err != nil && ctx.Err() == nil {
+			log.Error("cleaning failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

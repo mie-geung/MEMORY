@@ -61,3 +61,6 @@ GoogleService-Info.plist
 *.db
 *.db-wal
 *.db-shm
+
+# 서버를 맥에서 켰을 때 생기는 것
+/server/data/
