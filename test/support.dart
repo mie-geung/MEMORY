@@ -28,9 +28,16 @@ Future<TestLibrary> testLibrary(Directory dir) async =>
     TestLibrary(await emptyRepository(), FileStore(dir));
 
 /// [path]를 주면 진짜 파일에 저장한다.
-Future<CardRepository> emptyRepository([String path = inMemoryDatabasePath]) {
+Future<CardRepository> emptyRepository([
+  String path = inMemoryDatabasePath,
+  Future<List<PhotoCard>> Function()? leftovers,
+]) {
   sqfliteFfiInit();
-  return CardRepository.open(factory: databaseFactoryFfiNoIsolate, path: path);
+  return CardRepository.open(
+    leftovers: leftovers ?? () async => const [],
+    factory: databaseFactoryFfiNoIsolate,
+    path: path,
+  );
 }
 
 Future<ui.Image> solidImage(int w, int h, ui.Color color) async {

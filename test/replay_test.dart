@@ -395,6 +395,95 @@ void main() {
       await until(tester, find.textContaining('사진첩에 저장할 수 없어요'));
     });
 
+    testWidgets('저장 도중에 닫아도 오려 붙인 사진이 빠지지 않는다', (tester) async {
+      const channel = MethodChannel('gal');
+      const red = Color(0xFFFF0000);
+      final saved = <Uint8List>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        // 사진첩에 넣는 데 시간이 걸린다.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (call.method == 'putImageBytes') {
+          saved.add((call.arguments as Map)['bytes'] as Uint8List);
+        }
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      phone(tester);
+      await tester.runAsync(() async {
+        await File('${dir.path}/photo_a.jpg')
+            .writeAsBytes(await solidPng(30, 60, const Color(0xFF336699)));
+        await File('${dir.path}/cutout_1.png')
+            .writeAsBytes(await solidPng(100, 100, red));
+        await library.save(
+          _card(const [
+            StickerItem(
+              1,
+              file: 'cutout_1.png',
+              size: Size(100, 100),
+              center: Offset(196, 426),
+            ),
+          ]),
+        );
+      });
+      await tester.pumpWidget(MemoryApp(library: library));
+      await tester.pump();
+      await tester.tapAt(const Offset(196, 400));
+      await settle(tester);
+      await until(tester, playing);
+      await tester.tap(find.text('저장'));
+      await tester.pump();
+      await tester.tap(find.text('닫기'));
+      await settle(tester);
+      expect(find.text('닫기'), findsNothing);
+      for (var i = 0; i < 100 && saved.length < 2; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(saved, hasLength(2));
+      await tester.runAsync(() async {
+        for (final png in saved) {
+          final codec = await ui.instantiateImageCodec(png);
+          final image = (await codec.getNextFrame()).image;
+          final data = (await image.toByteData())!;
+          final middle = (1278 * image.width + 588) * 4;
+          expect(data.buffer.asUint8List(middle, 4), [255, 0, 0, 255]);
+        }
+      });
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("'다시 보기'를 누른 채 뒤집고 떼어도 오류가 없다", (tester) async {
+      phone(tester);
+      await tester.runAsync(() async {
+        await File('${dir.path}/photo_a.jpg')
+            .writeAsBytes(await solidPng(30, 60, const Color(0xFF336699)));
+        await library.save(
+          _card([_scribble(1, 100)])
+              .copyWith(back: [for (var i = 0; i < 9; i++) _scribble(i, 100)]),
+        );
+      });
+      await tester.pumpWidget(MemoryApp(library: library));
+      await tester.pump();
+      await tester.tapAt(const Offset(196, 400));
+      await settle(tester);
+      await until(tester, playing);
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('다시 보기')),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.text('뒷면'), pointer: 7);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await hold.up();
+      for (var i = 0; i < 60; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+      }
+      expect(find.text('앞면'), findsOneWidget);
+    });
+
     for (final supported in [true, false]) {
       testWidgets("'물건만'은 되는 휴대폰에서만 보인다($supported)", (tester) async {
         const channel = MethodChannel('memory/object_cutter');
@@ -518,7 +607,10 @@ void main() {
       await photo.writeAsBytes([1]);
       final db = await Directory.systemTemp.createTemp('memory_db');
       addTearDown(() => db.delete(recursive: true));
-      final repository = await emptyRepository('${db.path}/memory.db');
+      final repository = await emptyRepository(
+        '${db.path}/memory.db',
+        library.files.leftoverCards,
+      );
       final fresh = Library(repository, library.files);
       await fresh.load();
       expect(fresh.cards.single.photo, 'photo_1797913295798696.jpg');
@@ -527,12 +619,49 @@ void main() {
       // 이미 있던 기록이면 지운 카드의 사진은 되살리지 않는다.
       await fresh.delete(fresh.cards.single);
       final again = Library(
-        await emptyRepository('${db.path}/memory.db'),
+        await emptyRepository(
+          '${db.path}/memory.db',
+          library.files.leftoverCards,
+        ),
         library.files,
       );
       await again.load();
       expect(again.cards, isEmpty);
       expect(photo.existsSync(), isFalse);
+    });
+
+    test('되살리다 멈추면 사진을 지우지 않고, 다음에 모두 되살린다', () async {
+      final db = await Directory.systemTemp.createTemp('memory_db');
+      addTearDown(() => db.delete(recursive: true));
+      final path = '${db.path}/memory.db';
+      final photos = [
+        for (var i = 0; i < 5; i++)
+          File('${dir.path}/photo_179791329579869$i.jpg'),
+      ];
+      for (final photo in photos) {
+        await photo.writeAsBytes([1]);
+      }
+      // 파일을 읽지 못한 경우와, 카드를 넣다가 멈춘 경우.
+      await expectLater(
+        emptyRepository(path, () => throw const FileSystemException('EIO')),
+        throwsA(anything),
+      );
+      await expectLater(
+        emptyRepository(path, () async {
+          final cards = await library.files.leftoverCards();
+          return [...cards.take(2), cards.first];
+        }),
+        throwsA(anything),
+      );
+      expect(photos.every((f) => f.existsSync()), isTrue);
+
+      final again = Library(
+        await emptyRepository(path, library.files.leftoverCards),
+        library.files,
+      );
+      await again.load();
+      expect(again.cards, hasLength(5));
+      expect(photos.every((f) => f.existsSync()), isTrue);
     });
   });
 }

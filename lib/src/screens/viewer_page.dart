@@ -170,14 +170,16 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
   bool _loaded = false;
   bool _saving = false;
 
-  bool get _turning => (_turn.value - _turn.value.roundToDouble()).abs() > .001;
+  bool get _turning =>
+      _turn.isAnimating ||
+      (_turn.value - _turn.value.roundToDouble()).abs() > .001;
 
   CardSide get _side =>
       _turn.value.round().isEven ? CardSide.front : CardSide.back;
 
   /// [side]를 처음 보여 주면 다시 그린다. [again]이면 본 면도 다시 그린다.
   void _play({bool again = false}) {
-    if (!_loaded || !widget.active) return;
+    if (!_loaded || !widget.active || _turning) return;
     final side = _side;
     if (!_seen.add(side) && !again) return;
     _dropSnapshots();
@@ -209,10 +211,15 @@ class _CardViewState extends State<_CardView> with TickerProviderStateMixin {
       if (_assets[widget.card.photo] == null) {
         throw const FormatException('Photo not loaded');
       }
+      final card = widget.card;
+      // 저장하는 사이 화면이 닫히면 _assets가 비워지므로, 두 면을 먼저 다 만든다.
+      final images = await Future.wait([
+        for (final side in CardSide.values) exportSide(card, side, _assets),
+      ]);
       for (final side in CardSide.values) {
         await Gal.putImageBytes(
-          await exportSide(widget.card, side, _assets),
-          name: 'MEMORY_${widget.card.id}_${side.name}',
+          images[side.index],
+          name: 'MEMORY_${card.id}_${side.name}',
         );
       }
       if (mounted) showMessage(context, l.savedToPhotos);

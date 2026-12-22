@@ -24,7 +24,6 @@ class Library extends ChangeNotifier {
   List<Cutout> get cutouts => _cutouts;
 
   Future<void> load() async {
-    if (_repository.isNew) await _recover();
     _cards = await _repository.cards();
     _cutouts = await _repository.cutouts();
     notifyListeners();
@@ -33,27 +32,6 @@ class Library extends ChangeNotifier {
     } on FileSystemException catch (e) {
       // 정리는 다음에 켤 때 다시 한다.
       debugPrint('cleanup failed: ${e.osError}');
-    }
-  }
-
-  /// 기록 파일이 깨져 운영체제가 지웠을 때, 남은 사진으로 카드를 다시 만든다.
-  /// 꾸민 내용은 없지만 사진은 정리되지 않고 남는다.
-  Future<void> _recover() async {
-    try {
-      for (final id in await files.photoIds()) {
-        // id는 만든 시각이다(_newId).
-        final made = DateTime.fromMicrosecondsSinceEpoch(int.parse(id));
-        await _repository.save(
-          PhotoCard(
-            id: id,
-            photo: 'photo_$id.jpg',
-            createdAt: made,
-            updatedAt: made,
-          ),
-        );
-      }
-    } on FileSystemException catch (e) {
-      debugPrint('recover failed: ${e.osError}');
     }
   }
 

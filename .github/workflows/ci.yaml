@@ -41,9 +41,15 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false # 같은 PR에서 다시 돌 때 받은 부품을 또 받지 않는다
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: 3.47.9
           cache: true
-      - run: flutter build apk --debug
+      # 부품 저장소가 요청이 많다고(429) 거절할 때가 있어 한 번에 하나씩 받고,
+      # 그래도 막히면 잠시 뒤 받은 데서부터 다시 한다.
+      - run: flutter build apk --debug || (sleep 90 && flutter build apk --debug)
+        env:
+          GRADLE_OPTS: -Dorg.gradle.workers.max=1
