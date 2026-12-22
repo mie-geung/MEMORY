@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
 
 /// 아직 다 보내지 못한 사진 하나. 받는 사람이 여럿이어도 꾸러미는 하나다.
 class Outgoing {
@@ -40,6 +41,14 @@ class Outgoing {
   static const filePrefix = 'send_';
 }
 
+/// 앱 밖으로 보낸 링크. [invite]는 함께 넣은 초대의 번호다.
+typedef CardLinkRow = ({
+  String id,
+  String cardId,
+  String? invite,
+  DateTime expiresAt,
+});
+
 /// 보낼 것과 받은 것의 기록.
 class MailRepository {
   MailRepository(this._db);
@@ -56,13 +65,7 @@ class MailRepository {
           whereArgs: [o.cardId],
         );
         if (card == 0) return false;
-        await txn.insert('outbox', {
-          'mid': o.mid,
-          'card_id': o.cardId,
-          'key': o.key,
-          'added_at': _ms(o.addedAt),
-          'next_at': _ms(o.nextAt!),
-        });
+        await _queue(txn, o);
         for (final uid in to) {
           await txn.insert('deliveries', {
             'card_id': o.cardId,
@@ -74,6 +77,157 @@ class MailRepository {
         }
         return true;
       });
+
+  static Future<void> _queue(Transaction txn, Outgoing o) =>
+      txn.insert('outbox', {
+        'mid': o.mid,
+        'card_id': o.cardId,
+        'key': o.key,
+        'added_at': _ms(o.addedAt),
+        'next_at': _ms(o.nextAt!),
+      });
+
+  /// 그리던 반응을 보낼 것에 넣는다. 카드나 반응이 그사이 지워졌으면 false.
+  Future<bool> addReaction(Outgoing o, DateTime at, int weight) =>
+      _db.transaction((txn) async {
+        final found = await txn.update(
+          'reactions',
+          {
+            'at': _ms(at),
+            'state': DeliveryState.waiting.name,
+            'weight': weight,
+          },
+          where: 'id = ? AND at IS NULL',
+          whereArgs: [o.mid],
+        );
+        if (found == 0) return false;
+        await _queue(txn, o);
+        return true;
+      });
+
+  /// 보낼 것 [mid]가 반응이면 그 내용. 카드면 null.
+  Future<DrawnReaction?> reaction(String mid) async {
+    final rows = await _db.rawQuery(
+      'SELECT r.*, c.photo, c.created_at FROM reactions r '
+      'JOIN cards c ON c.id = r.card_id WHERE r.id = ?',
+      [mid],
+    );
+    return rows.isEmpty ? null : drawnReaction(rows.single);
+  }
+
+  static DrawnReaction drawnReaction(Map<String, Object?> r) {
+    final (front, frontMeta) = PhotoCard.decodeSide(r['front']! as String);
+    final (back, backMeta) = PhotoCard.decodeSide(r['back']! as String);
+    final at = _time(r['created_at']! as int);
+    return (
+      info: Reaction.fromRow(r),
+      drawing: PhotoCard(
+        id: r['id']! as String,
+        photo: r['photo']! as String,
+        createdAt: at,
+        updatedAt: at,
+        front: front,
+        back: back,
+        frontMeta: frontMeta,
+        backMeta: backMeta,
+      ),
+    );
+  }
+
+  /// 친구 [uid]와 주고받은 카드 가운데 번호가 [ref]인 것. 지운 카드면 null.
+  Future<String?> cardOf(String ref, String uid) async {
+    final rows = await _db.rawQuery(
+      'SELECT card_id FROM deliveries WHERE mid = ?1 AND uid = ?2 '
+      'UNION SELECT id FROM cards WHERE mid = ?1 AND peer = ?2 '
+      'UNION SELECT l.card_id FROM links l JOIN cards c ON c.id = l.card_id '
+      'WHERE l.id = ?1',
+      [ref, uid],
+    );
+    return rows.firstOrNull?['card_id'] as String?;
+  }
+
+  /// 한 친구와 한 카드에서 주고받은 반응의 수와, 여는 데 드는 힘을 합한 것.
+  Future<({int count, int weight})> reactionTotals(
+    String cardId,
+    String peer,
+  ) async {
+    final row = (await _db.rawQuery(
+      'SELECT count(*) AS n, coalesce(sum(weight), 0) AS p FROM reactions '
+      'WHERE card_id = ? AND peer = ? AND at IS NOT NULL',
+      [cardId, peer],
+    )).single;
+    return (count: row['n']! as int, weight: row['p']! as int);
+  }
+
+  /// 받은 반응과 '받은 적 있음'을 한 묶음으로 적는다.
+  Future<void> receiveReaction(Reaction r, PhotoCard drawing, int weight) =>
+      _db.transaction((txn) async {
+        await txn.insert('received', {
+          'sender': r.peer,
+          'mid': r.id,
+          'at': _ms(DateTime.now()),
+        });
+        // 다른 친구가 같은 번호를 지어 보냈으면 먼저 온 것을 둔다.
+        await txn.insert('reactions', {
+          ...r.toRow(drawing),
+          'weight': weight,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await txn.update(
+          'friends',
+          {'last_at': _ms(r.at!)},
+          where: 'uid = ?',
+          whereArgs: [r.peer],
+        );
+      });
+
+  Future<void> addLink(CardLinkRow link) => _db.insert('links', {
+    'id': link.id,
+    'card_id': link.cardId,
+    'invite': link.invite,
+    'expires_at': _ms(link.expiresAt),
+  });
+
+  /// 휴대폰의 시계와 상관없이 끝난 것으로 적는다.
+  Future<void> expireLink(String id) =>
+      _db.update('links', {'expires_at': 0}, where: 'id = ?', whereArgs: [id]);
+
+  /// 내가 만든 링크 [id]의 카드.
+  Future<String?> linkedCard(String id) async =>
+      (await _db.rawQuery(
+            'SELECT l.card_id FROM links l JOIN cards c ON c.id = l.card_id '
+            'WHERE l.id = ?',
+            [id],
+          )).firstOrNull?['card_id']
+          as String?;
+
+  Future<void> deleteLink(String id) =>
+      _db.delete('links', where: 'id = ?', whereArgs: [id]);
+
+  /// 카드를 지운 뒤에 남은 링크.
+  Future<List<CardLinkRow>> orphanLinks() async => [
+    for (final r in await _db.query(
+      'links',
+      where: 'card_id NOT IN (SELECT id FROM cards)',
+    ))
+      linkOf(r),
+  ];
+
+  static CardLinkRow linkOf(Map<String, Object?> r) => (
+    id: r['id']! as String,
+    cardId: r['card_id']! as String,
+    invite: r['invite'] as String?,
+    expiresAt: _time(r['expires_at']! as int),
+  );
+
+  /// 받은 카드의 번호로 찾는다. 같은 링크를 다시 열었을 때 쓴다.
+  Future<String?> receivedCard(String uid, String mid) async =>
+      (await _db.query(
+            'cards',
+            columns: ['id'],
+            where: 'peer = ? AND mid = ?',
+            whereArgs: [uid, mid],
+          )).firstOrNull?['id']
+          as String?;
 
   Future<List<Outgoing>> waiting() async => [
     for (final r in await _db.query(
@@ -131,14 +285,19 @@ class MailRepository {
   Future<void> cancel(String mid) => _db.transaction((txn) async {
     await txn.delete('outbox', where: 'mid = ?', whereArgs: [mid]);
     await txn.delete('deliveries', where: 'mid = ?', whereArgs: [mid]);
+    await txn.update(
+      'reactions',
+      {'at': null, 'state': null},
+      where: 'id = ? AND mine = 1',
+      whereArgs: [mid],
+    );
   });
 
   Future<List<String>> waitingFor(String mid) async => [
-    for (final r in await _db.query(
-      'deliveries',
-      columns: ['uid'],
-      where: 'mid = ? AND state = ?',
-      whereArgs: [mid, DeliveryState.waiting.name],
+    for (final r in await _db.rawQuery(
+      'SELECT uid FROM deliveries WHERE mid = ?1 AND state = ?2 UNION ALL '
+      'SELECT peer FROM reactions WHERE id = ?1 AND state = ?2',
+      [mid, DeliveryState.waiting.name],
     ))
       r['uid']! as String,
   ];
@@ -157,6 +316,12 @@ class MailRepository {
         where: 'mid = ? AND uid = ?',
         whereArgs: [mid, uid],
       );
+      await txn.update(
+        'reactions',
+        {'state': state.name},
+        where: 'id = ? AND peer = ? AND mine = 1',
+        whereArgs: [mid, uid],
+      );
       if (state == DeliveryState.sent) {
         await txn.update(
           'friends',
@@ -167,11 +332,10 @@ class MailRepository {
       }
     }
     final left = {
-      for (final r in await txn.query(
-        'deliveries',
-        columns: ['state'],
-        where: 'mid = ?',
-        whereArgs: [mid],
+      for (final r in await txn.rawQuery(
+        'SELECT state FROM deliveries WHERE mid = ?1 UNION '
+        'SELECT state FROM reactions WHERE id = ?1',
+        [mid],
       ))
         r['state'],
     };
@@ -200,6 +364,12 @@ class MailRepository {
       whereArgs: [cardId, DeliveryState.failed.name],
     );
     await txn.update(
+      'reactions',
+      {'state': DeliveryState.waiting.name},
+      where: 'card_id = ? AND state = ? AND id IN (SELECT mid FROM outbox)',
+      whereArgs: [cardId, DeliveryState.failed.name],
+    );
+    await txn.update(
       'outbox',
       {'next_at': _ms(now), 'added_at': _ms(now), 'tries': 0},
       where: 'card_id = ? AND next_at IS NULL',
@@ -221,7 +391,8 @@ class MailRepository {
           'sender': card.from,
           'mid': mid,
           'at': _ms(DateTime.now()),
-        });
+          // 지운 뒤에 같은 링크를 다시 열었다.
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
         await txn.insert('cards', card.toRow());
         await txn.update(
           'friends',

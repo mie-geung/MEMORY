@@ -485,13 +485,13 @@ abstract class AppLocalizations {
   /// No description provided for @linkKept.
   ///
   /// In en, this message translates to:
-  /// **'Got the invite. Set your name to continue.'**
+  /// **'Link added. Pick a name to continue.'**
   String get linkKept;
 
   /// No description provided for @linkUnknown.
   ///
   /// In en, this message translates to:
-  /// **'That isn’t a MEMORY invite link.'**
+  /// **'This isn’t a MEMORY link.'**
   String get linkUnknown;
 
   /// No description provided for @friendsEmptyTitle.
@@ -1003,6 +1003,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{A photo for you} other{{count} photos for you}}'**
   String arrived(int count);
+
+  /// No description provided for @react.
+  ///
+  /// In en, this message translates to:
+  /// **'React'**
+  String get react;
+
+  /// No description provided for @reactTo.
+  ///
+  /// In en, this message translates to:
+  /// **'React to {name}'**
+  String reactTo(String name);
+
+  /// No description provided for @reactionSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Reaction sent'**
+  String get reactionSent;
+
+  /// No description provided for @reactionOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}’s reaction'**
+  String reactionOf(String name);
+
+  /// No description provided for @reactionTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Your reaction to {name}'**
+  String reactionTo(String name);
+
+  /// No description provided for @reactionNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Reaction {number} of {count}'**
+  String reactionNumber(int count, int number);
+
+  /// No description provided for @reactionNone.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 reaction} other{{count} reactions}}. Tap to see them in turn'**
+  String reactionNone(int count);
+
+  /// No description provided for @reactionFull.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo can have up to {count} reactions'**
+  String reactionFull(int count);
+
+  /// No description provided for @newReaction.
+  ///
+  /// In en, this message translates to:
+  /// **'New reaction'**
+  String get newReaction;
+
+  /// No description provided for @arrivedReaction.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{A reaction arrived} other{{count} reactions arrived}}'**
+  String arrivedReaction(int count);
+
+  /// No description provided for @otherApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Other app'**
+  String get otherApp;
+
+  /// No description provided for @toOtherApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send with another app'**
+  String get toOtherApp;
+
+  /// No description provided for @linkShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Open it in MEMORY to flip the photo and watch it being drawn\n{link}'**
+  String linkShare(String link);
+
+  /// No description provided for @linkMade.
+  ///
+  /// In en, this message translates to:
+  /// **'The link works for 7 days. You can end it from the photo.'**
+  String get linkMade;
+
+  /// No description provided for @linkUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'The link works until {date}'**
+  String linkUntil(String date);
+
+  /// No description provided for @endLink.
+  ///
+  /// In en, this message translates to:
+  /// **'End link'**
+  String get endLink;
+
+  /// No description provided for @endLinkAsk.
+  ///
+  /// In en, this message translates to:
+  /// **'End the link?'**
+  String get endLinkAsk;
+
+  /// No description provided for @endLinkBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No one can open the photo with this link anymore. Pictures and photos already received stay.'**
+  String get endLinkBody;
+
+  /// No description provided for @linkEndedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Link ended'**
+  String get linkEndedDone;
+
+  /// No description provided for @linkFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'A photo from {name}'**
+  String linkFrom(String name);
+
+  /// No description provided for @linkGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This link has ended'**
+  String get linkGone;
+
+  /// No description provided for @linkGoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It is over 7 days old, was opened many times,\nor the sender ended it.'**
+  String get linkGoneBody;
+
+  /// No description provided for @linkBroken.
+  ///
+  /// In en, this message translates to:
+  /// **'This link can’t be opened'**
+  String get linkBroken;
+
+  /// No description provided for @linkBrokenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It may have been cut off.\nAsk the sender to send it again.'**
+  String get linkBrokenBody;
+
+  /// No description provided for @linkNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Please update the app'**
+  String get linkNewer;
+
+  /// No description provided for @linkNewerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo was made with a newer MEMORY.\nUpdate to see it.'**
+  String get linkNewerBody;
+
+  /// No description provided for @linkBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This photo is from someone you blocked'**
+  String get linkBlocked;
 }
 
 class _AppLocalizationsDelegate

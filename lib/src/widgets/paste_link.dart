@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
-import '../models/friend.dart';
+import '../models/memory_link.dart';
 import '../state/friends.dart';
 import '../theme/memory_colors.dart';
 import 'common.dart';
@@ -15,14 +15,14 @@ class PasteLinkButton extends StatelessWidget {
     this.color = MemoryColors.secondary,
   });
 
-  final ValueChanged<InviteLink> onLink;
+  final ValueChanged<MemoryLink> onLink;
   final Color color;
 
   Future<void> _paste(BuildContext context) async {
     final server = FriendsScope.read(context).server;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     if (!context.mounted) return;
-    if (InviteLink.find(data?.text ?? '', server) case final link?) {
+    if (MemoryLink.find(data?.text ?? '', server) case final link?) {
       onLink(link);
     } else {
       showMessage(context, AppLocalizations.of(context).linkUnknown);

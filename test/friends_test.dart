@@ -563,6 +563,7 @@ Future<void> main() async {
     for (final good in [
       'https://post.example/i/$id#$secret',
       '이거 눌러 줘 memory://i/$id#$secret 고마워',
+      'https://post.example/i/$id?fbclid=a_1-%20#$secret',
     ]) {
       expect(InviteLink.find(good, server)?.id, id, reason: good);
     }
@@ -631,7 +632,7 @@ Future<void> main() async {
     final fresh = await testDatabase('${world.path}/new.db');
     addTearDown(fresh.close);
     expect(await tables(db), await tables(fresh));
-    expect(await tables(db), hasLength(8));
+    expect(await tables(db), hasLength(10));
     expect(await cardColumns(db), await cardColumns(fresh));
   });
 }

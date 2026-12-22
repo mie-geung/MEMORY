@@ -150,7 +150,7 @@ void main() {
     await show(tester);
     links.add(link.on(friends.server));
     await settle(tester);
-    expect(find.textContaining('초대 링크를 넣었어요'), findsOneWidget);
+    expect(find.textContaining('링크를 넣었어요'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '하늘');
     await tester.pump();
     await tap(tester, '다음');
@@ -180,10 +180,10 @@ void main() {
     await show(tester);
     expect(reads, 0);
     await tap(tester, '받은 링크 붙여넣기');
-    expect(find.text('MEMORY 초대 링크가 아니에요.'), findsOneWidget);
+    expect(find.text('MEMORY 링크가 아니에요.'), findsOneWidget);
     text = '친구가 되어 주세요\n${link.on(friends.server)}';
     await tap(tester, '받은 링크 붙여넣기');
-    expect(find.textContaining('초대 링크를 넣었어요'), findsOneWidget);
+    expect(find.textContaining('링크를 넣었어요'), findsOneWidget);
     expect(reads, 2);
   });
 

@@ -6,12 +6,13 @@ import 'package:share_plus/share_plus.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/friend.dart';
+import '../models/memory_link.dart';
 import '../net/post_office.dart';
 import '../state/friends.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
 import '../widgets/notice.dart';
-import 'accept_page.dart';
+import 'link_page.dart';
 import 'scan_page.dart';
 
 /// 내 QR과 초대 링크. 열려 있는 동안 친구가 찍었는지 몇 초마다 본다.
@@ -98,11 +99,11 @@ class _InvitePageState extends State<InvitePage> {
   Future<void> _scan() async {
     final link = await Navigator.push(
       context,
-      fadeRoute<InviteLink>(const ScanPage()),
+      fadeRoute<MemoryLink>(const ScanPage()),
     );
     if (link == null || !mounted) return;
     final navigator = Navigator.of(context);
-    final accept = fadeRoute<void>(AcceptPage(link: link));
+    final accept = fadeRoute<void>(pageOf(link));
     if (ModalRoute.of(context)!.isCurrent) {
       await navigator.pushReplacement(accept);
     } else {

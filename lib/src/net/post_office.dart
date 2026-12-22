@@ -87,6 +87,18 @@ class PostOffice {
     }
   }
 
+  /// 꾸러미를 올릴 자리를 잡는다.
+  Future<String> reserve(Uint8List sealed) async {
+    final answer = await send('POST', '/v1/blobs', {
+      'size': sealed.length,
+      'sha256': base64.encode(sha256.convert(sealed).bytes),
+    });
+    return switch (answer['id']) {
+      final String id => id,
+      _ => throw const PostError(PostError.offline),
+    };
+  }
+
   /// 꾸러미를 올린다. 이미 올린 것을 다시 올려도 된다.
   Future<void> upload(String blob, Uint8List bytes) =>
       _send('PUT', '/v1/blobs/$blob', bytes, timeout: _slow);
@@ -99,6 +111,15 @@ class PostOffice {
     timeout: _slow,
     // 거절은 꾸러미보다 길 수 있다.
     max: size < 4096 ? 4096 : size,
+  );
+
+  /// 링크의 꾸러미를 받는다.
+  Future<Uint8List> downloadLink(String id, int max) => _send(
+    'GET',
+    '/v1/links/$id/blob',
+    Uint8List(0),
+    timeout: _slow,
+    max: max,
   );
 
   /// 느린 인터넷에서도 12MB가 오갈 만한 시간.

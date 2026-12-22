@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/friend.dart';
+import '../models/memory_link.dart';
 import '../state/friends.dart';
 import '../theme/memory_colors.dart';
 import '../widgets/common.dart';
@@ -18,9 +19,9 @@ import '../widgets/photo_source.dart';
 class StartPage extends StatefulWidget {
   const StartPage({super.key, required this.hasLink, required this.onLink});
 
-  /// 초대 링크로 앱을 열었다. 이름을 정하면 이어서 보여 준다.
+  /// 링크로 앱을 열었다. 이름을 정하면 이어서 보여 준다.
   final bool hasLink;
-  final ValueChanged<InviteLink> onLink;
+  final ValueChanged<MemoryLink> onLink;
 
   @override
   State<StartPage> createState() => _StartPageState();

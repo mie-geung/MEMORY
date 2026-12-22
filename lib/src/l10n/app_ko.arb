@@ -64,8 +64,8 @@
   "otherPhoto": "다른 사진 고르기",
   "startSaveFailed": "시작하지 못했어요. 저장 공간을 확인하고 다시 해 주세요.",
   "pasteLink": "받은 링크 붙여넣기",
-  "linkKept": "초대 링크를 넣었어요. 이름을 정하면 이어져요.",
-  "linkUnknown": "MEMORY 초대 링크가 아니에요.",
+  "linkKept": "링크를 넣었어요. 이름을 정하면 이어져요.",
+  "linkUnknown": "MEMORY 링크가 아니에요.",
   "friendsEmptyTitle": "아직 친구가 없어요",
   "friendsEmptyBody": "QR을 보여 주거나 링크를 보내면\n친구가 돼요.",
   "neverSent": "아직 주고받은 사진이 없어요",
@@ -247,5 +247,105 @@
         "type": "int"
       }
     }
-  }
+  },
+  "react": "반응",
+  "reactTo": "{name}에게 반응 보내기",
+  "@reactTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionSent": "반응을 보냈어요",
+  "reactionOf": "{name}의 반응",
+  "@reactionOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionTo": "{name}에게 보낸 반응",
+  "@reactionTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionNumber": "반응 {count}개 가운데 {number}번째",
+  "@reactionNumber": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "reactionNone": "반응 {count}개. 누르면 차례로 보여요",
+  "@reactionNone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reactionFull": "한 사진에서 반응은 {count}개까지예요",
+  "@reactionFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "newReaction": "새 반응",
+  "arrivedReaction": "{count, plural, =1{반응이 도착했어요} other{반응 {count}개가 도착했어요}}",
+  "@arrivedReaction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "otherApp": "다른 앱",
+  "toOtherApp": "다른 앱으로 보내기",
+  "linkShare": "MEMORY에서 열면 사진을 뒤집고, 편지가 다시 그려지는 걸 볼 수 있어요\n{link}",
+  "@linkShare": {
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "linkMade": "링크는 7일 동안 열려요. 사진에서 먼저 끝낼 수 있어요.",
+  "linkUntil": "링크는 {date}까지 열려요",
+  "@linkUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "endLink": "링크 끝내기",
+  "endLinkAsk": "링크를 끝낼까요?",
+  "endLinkBody": "보낸 링크로는 이제 사진을 열 수 없어요. 이미 받은 그림과 사진은 남아요.",
+  "linkEndedDone": "링크를 끝냈어요",
+  "linkFrom": "{name}님이 보낸 사진",
+  "@linkFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkGone": "끝난 링크예요",
+  "linkGoneBody": "7일이 지났거나, 여러 사람이 열었거나,\n보낸 사람이 끝냈어요.",
+  "linkBroken": "열 수 없는 링크예요",
+  "linkBrokenBody": "링크가 잘렸을 수 있어요.\n보낸 사람에게 다시 보내 달라고 해 주세요.",
+  "linkNewer": "앱을 업데이트해 주세요",
+  "linkNewerBody": "더 새로운 MEMORY에서 만든 사진이에요.\n업데이트하면 볼 수 있어요.",
+  "linkBlocked": "차단한 사람의 사진이에요"
 }

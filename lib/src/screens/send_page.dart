@@ -8,6 +8,7 @@ import '../crypto/package.dart' show TooBig;
 import '../l10n/app_localizations.dart';
 import '../models/friend.dart';
 import '../models/photo_card.dart';
+import '../models/reaction.dart';
 import '../net/post_office.dart';
 import '../state/friends.dart';
 import '../state/library.dart';
@@ -19,16 +20,22 @@ import '../widgets/common.dart';
 import '../widgets/face.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
+import '../widgets/share_card.dart';
 import 'invite_page.dart';
 
 /// 받을 사람을 골라 보낸다. 보냈으면 5초 동안 되돌릴 수 있게 알린다.
-Future<void> sendCard(BuildContext context, CardInfo card) async {
+/// [reaction]을 주면 [card]에 단 반응을 그 친구에게만 보낸다.
+Future<void> sendCard(
+  BuildContext context,
+  CardInfo card, {
+  DrawnReaction? reaction,
+}) async {
   ScaffoldMessenger.of(context).removeCurrentSnackBar();
   final mail = MailScope.read(context);
   final l = AppLocalizations.of(context);
   final mid = await Navigator.push(
     context,
-    fadeRoute<String>(SendPage(card: card)),
+    fadeRoute<String>(SendPage(card: card, reaction: reaction)),
   );
   if (mid == null || !context.mounted) return;
   ScaffoldMessenger.of(context)
@@ -36,7 +43,7 @@ Future<void> sendCard(BuildContext context, CardInfo card) async {
     ..showSnackBar(
       SnackBar(
         content: Text(switch (mail.trouble) {
-          null => l.photoSent,
+          null => reaction == null ? l.photoSent : l.reactionSent,
           PostError.offline => l.willSend,
           _ => l.willSendRoom,
         }),
@@ -55,9 +62,12 @@ Future<void> sendCard(BuildContext context, CardInfo card) async {
 
 /// 친구를 고르고 사진을 위로 밀어 보낸다. 보냈으면 번호를 돌려준다.
 class SendPage extends StatefulWidget {
-  const SendPage({super.key, required this.card});
+  const SendPage({super.key, required this.card, this.reaction});
 
   final CardInfo card;
+
+  /// 그림은 원래 카드 위에 겹친 것이다.
+  final DrawnReaction? reaction;
 
   @override
   State<SendPage> createState() => _SendPageState();
@@ -115,6 +125,12 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
   /// 아직 이 사진을 보내지 않은 친구. 최근에 주고받은 사람부터.
   List<Friend> _people(BuildContext context) {
     if (_held case final held?) return held;
+    if (widget.reaction case final reaction?) {
+      return [
+        for (final f in FriendsScope.of(context).friends)
+          if (f.uid == reaction.info.peer) f,
+      ];
+    }
     final got = {
       for (final d in LibraryScope.of(context).deliveriesOf(widget.card.id))
         if (d.state != DeliveryState.failed) d.uid,
@@ -165,8 +181,37 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
     _settle.forward(from: 0);
   }
 
+  bool _sharing = false;
+
+  /// 앱 밖으로 보낸다. 링크를 만드는 동안 기다린다.
+  Future<void> _share() async {
+    if (_sharing || _sending) return;
+    setState(() => _sharing = true);
+    final l = AppLocalizations.of(context);
+    String? problem;
+    try {
+      final shared = await shareCard(context, widget.card);
+      if (shared && mounted) {
+        showMessage(context, l.linkMade);
+        closePage(context);
+      }
+    } on TooBig {
+      problem = l.tooBig;
+    } on FormatException {
+      problem = l.cardUnreadable;
+    } on PostError catch (e) {
+      problem = errorText(l, e);
+    } on Exception catch (e) {
+      debugPrint('share failed: ${e.runtimeType}');
+      problem = l.saveFailed;
+    }
+    if (!mounted) return;
+    setState(() => _sharing = false);
+    if (problem != null) showMessage(context, problem);
+  }
+
   Future<void> _send(List<Friend> to) async {
-    if (_sending || to.isEmpty) return;
+    if (_sending || _sharing || to.isEmpty) return;
     _settle.stop();
     setState(() {
       _held = _people(context);
@@ -174,8 +219,12 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
     });
     final l = AppLocalizations.of(context);
     try {
-      final sent = MailScope.read(context)
-          .send(widget.card, to, after: _throw.duration! + _hold);
+      final mail = MailScope.read(context);
+      final after = _throw.duration! + _hold;
+      final sent = switch (widget.reaction) {
+        final reaction? => mail.sendReaction(reaction.info, after: after),
+        null => mail.send(widget.card, to, after: after),
+      };
       // 날아가는 사이에 실패해도 다 날아간 뒤에 알린다.
       sent.ignore();
       await _takeOff(to);
@@ -260,7 +309,7 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
     }
     final later = Center(
       child: BarButton(
-        label: l.sendLater,
+        label: widget.reaction == null ? l.sendLater : l.close,
         color: MemoryColors.secondary,
         onTap: _sending ? null : () => Navigator.pop(context),
       ),
@@ -290,6 +339,16 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
 
   Widget _nobody(BuildContext context, AppLocalizations l) {
     final alone = FriendsScope.of(context).friends.isEmpty;
+    final other = _sharing
+        ? const SizedBox(
+            height: 44,
+            child: Center(child: CircularProgressIndicator.adaptive()),
+          )
+        : BarButton(
+            label: l.toOtherApp,
+            onTap: _share,
+            color: MemoryColors.ink,
+          );
     return alone
         ? Notice(
             title: l.friendsEmptyTitle,
@@ -302,9 +361,11 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
                   fadeRoute<void>(const InvitePage()),
                 ),
               ),
+              const SizedBox(height: 8),
+              other,
             ],
           )
-        : Notice(title: l.sentToAll);
+        : Notice(title: l.sentToAll, children: [other]);
   }
 
   static String _names(List<Friend> to) =>
@@ -366,7 +427,10 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(l.sendTo, style: MemoryText.title),
+            child: Text(
+              widget.reaction == null ? l.sendTo : l.reactTo(_names(people)),
+              style: MemoryText.title,
+            ),
           ),
         ),
         SizedBox(
@@ -377,12 +441,16 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
             itemExtent: _Person.width,
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: _Person.margin),
-            itemCount: people.length,
-            itemBuilder: (context, i) => _Person(
-              friend: people[i],
-              chosen: _chosen.contains(people[i].uid),
-              onTap: _sending ? null : () => _toggle(people[i]),
-            ),
+            itemCount: people.length + (widget.reaction == null ? 1 : 0),
+            itemBuilder: (context, i) => i == people.length
+                ? _OtherApp(busy: _sharing, onTap: _sending ? null : _share)
+                : _Person(
+                    friend: people[i],
+                    chosen: _chosen.contains(people[i].uid),
+                    onTap: _sending || widget.reaction != null
+                        ? null
+                        : () => _toggle(people[i]),
+                  ),
           ),
         ),
         Expanded(
@@ -428,7 +496,11 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
                               ),
                               child: RepaintBoundary(
                                 key: _photo,
-                                child: CardThumb(card: widget.card, radius: 28),
+                                child: CardThumb(
+                                  card: widget.card,
+                                  radius: 28,
+                                  drawing: widget.reaction?.drawing,
+                                ),
                               ),
                             ),
                           ),
@@ -594,6 +666,48 @@ class _Sent extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 15, color: MemoryColors.secondary),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 친구 줄의 끝. 카카오톡처럼 다른 앱으로 보낸다.
+class _OtherApp extends StatelessWidget {
+  const _OtherApp({required this.busy, required this.onTap});
+
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: busy ? null : onTap,
+      child: Column(
+        children: [
+          Container(
+            width: _Person.face,
+            height: _Person.face,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: MemoryColors.line, width: 1.5),
+            ),
+            child: busy
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator.adaptive(),
+                  )
+                : const Icon(Icons.arrow_outward_rounded, size: 24),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            AppLocalizations.of(context).otherApp,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: MemoryColors.secondary),
           ),
         ],
       ),

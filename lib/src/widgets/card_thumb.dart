@@ -12,10 +12,18 @@ import '../theme/memory_colors.dart';
 ///
 /// 만들어 둔 미리보기가 있으면 그 그림을, 없으면(꾸미다 꺼진 경우) 직접 그려 보여 준다.
 class CardThumb extends StatefulWidget {
-  const CardThumb({super.key, required this.card, required this.radius});
+  const CardThumb({
+    super.key,
+    required this.card,
+    required this.radius,
+    this.drawing,
+  });
 
   final CardInfo card;
   final double radius;
+
+  /// 미리보기 대신 그릴 것. 반응을 겹친 카드다.
+  final PhotoCard? drawing;
 
   @override
   State<CardThumb> createState() => _CardThumbState();
@@ -38,28 +46,35 @@ class _CardThumbState extends State<CardThumb> {
   @override
   void didUpdateWidget(CardThumb old) {
     super.didUpdateWidget(old);
-    if (old.card.updatedAt != widget.card.updatedAt) _load();
+    if (old.card.updatedAt != widget.card.updatedAt ||
+        !identical(old.drawing, widget.drawing)) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
     final run = ++_run;
     final library = LibraryScope.read(context);
-    final width = (canvasSize.width * MediaQuery.devicePixelRatioOf(context))
-        .round();
-    final file = library.files.file(widget.card.previewFile);
-    if (file.path == _preview?.path) return;
-    if (await file.exists()) {
-      if (!mounted || run != _run) return;
-      return setState(() {
-        _preview = file;
-        _dropDrawing();
-      });
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final drawing = widget.drawing;
+    if (drawing == null) {
+      final file = library.files.file(widget.card.previewFile);
+      if (file.path == _preview?.path) return;
+      if (await file.exists()) {
+        if (!mounted || run != _run) return;
+        return setState(() {
+          _preview = file;
+          _dropDrawing();
+        });
+      }
+      if (_card?.updatedAt == widget.card.updatedAt) return;
+    } else if (identical(_card, drawing)) {
+      return;
     }
-    if (_card?.updatedAt == widget.card.updatedAt) return;
-    final card = await library.open(widget.card.id);
+    final card = drawing ?? await library.open(widget.card.id);
     if (card == null) return;
-    final assets = CardAssets();
-    await assets.load(card, library.files, width: width);
+    final assets = CardAssets(pixelRatio: ratio);
+    await assets.load(card, library.files);
     if (!mounted || run != _run) return assets.dispose();
     setState(() {
       _dropDrawing();

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:characters/characters.dart';
 
 import '../crypto/identity.dart';
+import 'memory_link.dart';
 
 const maxNameLength = 20;
 
@@ -77,9 +78,10 @@ class Friend {
 }
 
 /// 초대 링크. 비밀 값은 # 뒤에 있어서 서버로 가지 않는다.
-class InviteLink {
+class InviteLink implements MemoryLink {
   const InviteLink(this.id, this.secret);
 
+  @override
   final String id;
   final Uint8List secret;
 
@@ -90,7 +92,7 @@ class InviteLink {
   static InviteLink? find(String text, Uri server) {
     final match = RegExp(
       '(?:${RegExp.escape(server.origin)}|memory:/)'
-      r'/i/([\w-]{22})#([\w-]{43})(?![\w-])',
+      r'/i/([\w-]{22})(?:\?[^\s#]*)?#([\w-]{43})(?![\w-])',
     ).firstMatch(text);
     if (match == null) return null;
     try {

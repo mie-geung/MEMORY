@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/photo_card.dart';
 
 /// 표를 바꾸면 1 올리고 [_upgrades]에 한 묶음을 더한다. 이미 나간 묶음은 고치지 않는다.
-const schemaVersion = 4;
+const schemaVersion = 5;
 
 /// 휴대폰 안 SQLite(`memory.db`)를 연다.
 ///
@@ -151,6 +151,38 @@ const _upgrades = [
       known  INTEGER NOT NULL,
       at     INTEGER NOT NULL,
       PRIMARY KEY (sender, mid)
+    )
+    ''',
+  ],
+  // 5: 반응과 앱 밖 공유
+  [
+    // 받은 카드를 보낸 사람과 함께 부르는 번호. 반응이 어느 카드의 것인지 알린다.
+    'ALTER TABLE cards ADD COLUMN mid TEXT',
+    // at이 비면 아직 그리는 중이다. peer는 주고받는 친구, mine은 내가 그린 것.
+    // weight는 여는 데 드는 힘. CardPackage.weightOf를 본다.
+    '''
+    CREATE TABLE reactions (
+      id      TEXT    PRIMARY KEY NOT NULL,
+      card_id TEXT    NOT NULL,
+      peer    TEXT    NOT NULL,
+      mine    INTEGER NOT NULL CHECK (mine IN (0, 1)),
+      ref     TEXT    NOT NULL,
+      at      INTEGER,
+      seen_at INTEGER,
+      state   TEXT    CHECK (state IN ('waiting', 'sent', 'failed')),
+      front   TEXT    NOT NULL,
+      back    TEXT    NOT NULL,
+      weight  INTEGER NOT NULL DEFAULT 0
+    )
+    ''',
+    'CREATE INDEX reactions_card ON reactions (card_id)',
+    // 앱 밖으로 보낸 링크. 여는 열쇠는 적지 않는다.
+    '''
+    CREATE TABLE links (
+      id         TEXT    PRIMARY KEY NOT NULL,
+      card_id    TEXT    NOT NULL,
+      invite     TEXT,
+      expires_at INTEGER NOT NULL
     )
     ''',
   ],

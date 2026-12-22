@@ -64,8 +64,8 @@
   "otherPhoto": "Choose another photo",
   "startSaveFailed": "Couldn’t get started. Check your storage and try again.",
   "pasteLink": "Paste an invite link",
-  "linkKept": "Got the invite. Set your name to continue.",
-  "linkUnknown": "That isn’t a MEMORY invite link.",
+  "linkKept": "Link added. Pick a name to continue.",
+  "linkUnknown": "This isn’t a MEMORY link.",
   "friendsEmptyTitle": "No friends yet",
   "friendsEmptyBody": "Show your QR or send a link\nto become friends.",
   "neverSent": "No photos shared yet",
@@ -247,5 +247,105 @@
         "type": "int"
       }
     }
-  }
+  },
+  "react": "React",
+  "reactTo": "React to {name}",
+  "@reactTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionSent": "Reaction sent",
+  "reactionOf": "{name}’s reaction",
+  "@reactionOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionTo": "Your reaction to {name}",
+  "@reactionTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reactionNumber": "Reaction {number} of {count}",
+  "@reactionNumber": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "reactionNone": "{count, plural, =1{1 reaction} other{{count} reactions}}. Tap to see them in turn",
+  "@reactionNone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reactionFull": "A photo can have up to {count} reactions",
+  "@reactionFull": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "newReaction": "New reaction",
+  "arrivedReaction": "{count, plural, =1{A reaction arrived} other{{count} reactions arrived}}",
+  "@arrivedReaction": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "otherApp": "Other app",
+  "toOtherApp": "Send with another app",
+  "linkShare": "Open it in MEMORY to flip the photo and watch it being drawn\n{link}",
+  "@linkShare": {
+    "placeholders": {
+      "link": {
+        "type": "String"
+      }
+    }
+  },
+  "linkMade": "The link works for 7 days. You can end it from the photo.",
+  "linkUntil": "The link works until {date}",
+  "@linkUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "endLink": "End link",
+  "endLinkAsk": "End the link?",
+  "endLinkBody": "No one can open the photo with this link anymore. Pictures and photos already received stay.",
+  "linkEndedDone": "Link ended",
+  "linkFrom": "A photo from {name}",
+  "@linkFrom": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkGone": "This link has ended",
+  "linkGoneBody": "It is over 7 days old, was opened many times,\nor the sender ended it.",
+  "linkBroken": "This link can’t be opened",
+  "linkBrokenBody": "It may have been cut off.\nAsk the sender to send it again.",
+  "linkNewer": "Please update the app",
+  "linkNewerBody": "This photo was made with a newer MEMORY.\nUpdate to see it.",
+  "linkBlocked": "This photo is from someone you blocked"
 }

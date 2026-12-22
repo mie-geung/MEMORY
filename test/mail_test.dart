@@ -197,7 +197,7 @@ Future<void> main() async {
           {...i.toJson()! as Map<String, Object?>}..remove('file'),
     ]);
     expect(plain(got), plain(sent));
-    expect(b.mail.takeArrived().single.id, got.id);
+    expect(b.mail.takeArrived().single.card.id, got.id);
     expect(b.mail.takeArrived(), isEmpty);
     expect(b.friend(a).lastAt, isNotNull);
 
@@ -384,7 +384,7 @@ Future<void> main() async {
 
     test('종류나 버전을 모르면 버리지 않고 새 버전이 읽게 둔다', () async {
       for (final change in [
-        {'kind': 'reaction'},
+        {'kind': 'sticker'},
         {'v': 2},
       ]) {
         _tamper(
@@ -630,6 +630,7 @@ Future<void> main() async {
           id: 'r1',
           at: DateTime(2026),
           from: 'x',
+          mid: 'm',
           nameOf: (n) => FileStore.receivedName('r1', n),
         )).card;
     Uint8List make(Object? list, [List<Uint8List> files = const []]) {

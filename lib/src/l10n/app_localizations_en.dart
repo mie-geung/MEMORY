@@ -209,10 +209,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pasteLink => 'Paste an invite link';
 
   @override
-  String get linkKept => 'Got the invite. Set your name to continue.';
+  String get linkKept => 'Link added. Pick a name to continue.';
 
   @override
-  String get linkUnknown => 'That isn’t a MEMORY invite link.';
+  String get linkUnknown => 'This isn’t a MEMORY link.';
 
   @override
   String get friendsEmptyTitle => 'No friends yet';
@@ -520,4 +520,122 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get react => 'React';
+
+  @override
+  String reactTo(String name) {
+    return 'React to $name';
+  }
+
+  @override
+  String get reactionSent => 'Reaction sent';
+
+  @override
+  String reactionOf(String name) {
+    return '$name’s reaction';
+  }
+
+  @override
+  String reactionTo(String name) {
+    return 'Your reaction to $name';
+  }
+
+  @override
+  String reactionNumber(int count, int number) {
+    return 'Reaction $number of $count';
+  }
+
+  @override
+  String reactionNone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reactions',
+      one: '1 reaction',
+    );
+    return '$_temp0. Tap to see them in turn';
+  }
+
+  @override
+  String reactionFull(int count) {
+    return 'A photo can have up to $count reactions';
+  }
+
+  @override
+  String get newReaction => 'New reaction';
+
+  @override
+  String arrivedReaction(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reactions arrived',
+      one: 'A reaction arrived',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get otherApp => 'Other app';
+
+  @override
+  String get toOtherApp => 'Send with another app';
+
+  @override
+  String linkShare(String link) {
+    return 'Open it in MEMORY to flip the photo and watch it being drawn\n$link';
+  }
+
+  @override
+  String get linkMade =>
+      'The link works for 7 days. You can end it from the photo.';
+
+  @override
+  String linkUntil(String date) {
+    return 'The link works until $date';
+  }
+
+  @override
+  String get endLink => 'End link';
+
+  @override
+  String get endLinkAsk => 'End the link?';
+
+  @override
+  String get endLinkBody =>
+      'No one can open the photo with this link anymore. Pictures and photos already received stay.';
+
+  @override
+  String get linkEndedDone => 'Link ended';
+
+  @override
+  String linkFrom(String name) {
+    return 'A photo from $name';
+  }
+
+  @override
+  String get linkGone => 'This link has ended';
+
+  @override
+  String get linkGoneBody =>
+      'It is over 7 days old, was opened many times,\nor the sender ended it.';
+
+  @override
+  String get linkBroken => 'This link can’t be opened';
+
+  @override
+  String get linkBrokenBody =>
+      'It may have been cut off.\nAsk the sender to send it again.';
+
+  @override
+  String get linkNewer => 'Please update the app';
+
+  @override
+  String get linkNewerBody =>
+      'This photo was made with a newer MEMORY.\nUpdate to see it.';
+
+  @override
+  String get linkBlocked => 'This photo is from someone you blocked';
 }
