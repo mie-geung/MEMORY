@@ -190,6 +190,17 @@ Route<T> fadeRoute<T>(Widget page) => PageRouteBuilder<T>(
   ),
 );
 
+/// 기다리던 일이 끝나서 스스로 닫는 화면이 쓴다. 그사이 도착 화면이 위에 열렸으면
+/// 그것은 그대로 두고, 이미 닫힌 화면이면 아무것도 하지 않는다.
+void closePage<T>(BuildContext context, [T? result]) {
+  final route = ModalRoute.of(context)! as ModalRoute<T>;
+  if (route.isCurrent) {
+    Navigator.pop(context, result);
+  } else if (route.isActive) {
+    Navigator.removeRoute(context, route, result);
+  }
+}
+
 void showMessage(BuildContext context, String text) =>
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

@@ -120,6 +120,40 @@ Future<void> main() async {
   late Sodium sodium;
   setUpAll(() async => sodium = await SodiumInit.init());
 
+  test('받는 도중에 알림이 오면 끝난 뒤 한 번 더 받는다', () async {
+    final (a, b) = await _pair();
+    await a.throwTo([b]);
+    // 우편함 목록을 가져온 바로 뒤에 다음 사진이 오고, 그 알림으로 다시 부른다.
+    Future<void>? second;
+    var lists = 0;
+    b.wire.change = (path, json) {
+      if (path != '/v1/inbox' || lists++ > 0) return json;
+      second = Future(() async {
+        await b.mail.sync();
+      });
+      return {
+        ...json,
+        'items': [(json['items'] as List).first],
+      };
+    };
+    await a.throwTo([b]);
+    await b.mail.sync();
+    expect(b.received, hasLength(1));
+    await second;
+    expect(b.received, hasLength(2));
+    expect(b.mail.takeArrived(), hasLength(2));
+    expect(lists, 2);
+    // 실패한 받기 뒤에 이어진 것도 스스로 다시 받는다.
+    await a.throwTo([b]);
+    b.wire.offline = true;
+    final failed = b.mail.sync();
+    final joined = [b.mail.sync(), b.mail.sync()];
+    await expectLater(failed, refused(PostError.offline));
+    b.wire.offline = false;
+    await joined.wait;
+    expect(b.received, hasLength(3));
+  });
+
   test('받은 카드는 보낸 카드와 똑같고, 서버에는 아무것도 보이지 않는다', () async {
     final (a, b) = await _pair();
     final info = await a.throwTo([b]);

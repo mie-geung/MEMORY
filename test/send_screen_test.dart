@@ -398,6 +398,10 @@ void main() {
     await tap(tester, '보내기');
     await tester.fling(photo, const Offset(0, -300), 1500);
     await tester.pump(const Duration(milliseconds: 100));
+    // Android의 뒤로 가기. 되돌릴 기회가 없어지지 않게 끝까지 간다.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byType(SendPage), findsOneWidget);
     for (final state in [
       AppLifecycleState.inactive,
       AppLifecycleState.hidden,
@@ -412,6 +416,7 @@ void main() {
     await settle(tester);
     expect(find.byType(SendPage), findsNothing);
     expect(find.textContaining('민지에게 · '), findsOneWidget);
+    expect(find.text('되돌리기'), findsOneWidget);
   });
 
   testWidgets('너무 커서 못 보내면 보냈다고 하지 않고 사진이 돌아온다', (tester) async {
@@ -677,6 +682,50 @@ void main() {
       await phoneSays(tester, 'arrived');
       expect(find.byType(ArrivedPage), findsNothing);
     });
+
+    for (final (name, landed) in [('날아가는', false), ("'보냈어요'가 보이는", true)]) {
+      testWidgets('$name 도중 도착 화면이 열려도 보내기 화면이 갇히지 않는다', (tester) async {
+        start = {'canAsk': false, 'opened': false};
+        await tester.runAsync(me.card);
+        await show(tester);
+        await tester.tap(find.byType(CardThumb).first);
+        await settle(tester);
+        await tap(tester, '보내기');
+        await tester.runAsync(() => minji.throwTo(me));
+        await tester.fling(photo, const Offset(0, -300), 1500);
+        // '보냈어요'가 다 나타날 때까지, 또는 날기 시작할 때까지.
+        final done = find.ancestor(
+          of: find.text('보냈어요'),
+          matching: find.byType(Opacity),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        while (landed && tester.widget<Opacity>(done).opacity < 1) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 5)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(find.byType(SendPage), findsOneWidget);
+        await phoneSays(tester, 'opened');
+        await settle(tester);
+        expect(find.byType(ArrivedPage), findsOneWidget);
+        if (landed) {
+          // 다 날아간 뒤였으면 도착 화면 아래에서 스스로 닫히고, 되돌리기가 보인다.
+          expect(find.byType(SendPage, skipOffstage: false), findsNothing);
+          await tap(tester, '되돌리기');
+        }
+        await tap(tester, '나중에');
+        await settle(tester);
+        expect(find.byType(SendPage), findsNothing);
+        expect(find.byType(ViewerPage), findsOneWidget);
+        await skip(tester, 8);
+        await settle(tester);
+        expect(
+          post.sent.where((s) => s == 'POST messages'),
+          hasLength(landed ? 1 : 2),
+        );
+      });
+    }
 
     testWidgets('꺼져 있을 때 알림을 눌러 켜도 도착 화면이 열린다', (tester) async {
       start = {'canAsk': false, 'opened': true};

@@ -185,7 +185,7 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
       HapticFeedback.mediumImpact();
       await _throw.animateTo(1);
       await Future<void>.delayed(_hold);
-      if (mounted) Navigator.pop(context, mid);
+      if (mounted) closePage<String>(context, mid);
       return;
     } on TooBig {
       if (mounted) showMessage(context, l.tooBig);
@@ -265,21 +265,25 @@ class _SendPageState extends State<SendPage> with TickerProviderStateMixin {
         onTap: _sending ? null : () => Navigator.pop(context),
       ),
     );
-    return Scaffold(
-      body: SafeArea(
-        minimum: const EdgeInsets.only(bottom: 16),
-        child: people.isEmpty && !_sending
-            ? Column(
-                children: [
-                  Expanded(child: _nobody(context, l)),
-                  later,
-                ],
-              )
-            // 글씨를 아주 크게 해도 사진을 밀 자리가 남는다.
-            : MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.5,
-                child: _stage(l, people, later),
-              ),
+    // 던진 뒤에 뒤로 가면 보내지기만 하고 되돌릴 수 없으므로 끝까지 기다린다.
+    return PopScope(
+      canPop: !_sending,
+      child: Scaffold(
+        body: SafeArea(
+          minimum: const EdgeInsets.only(bottom: 16),
+          child: people.isEmpty && !_sending
+              ? Column(
+                  children: [
+                    Expanded(child: _nobody(context, l)),
+                    later,
+                  ],
+                )
+              // 글씨를 아주 크게 해도 사진을 밀 자리가 남는다.
+              : MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: _stage(l, people, later),
+                ),
+        ),
       ),
     );
   }

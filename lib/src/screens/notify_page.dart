@@ -25,7 +25,7 @@ class _NotifyPageState extends State<NotifyPage> {
     try {
       await answer();
     } finally {
-      if (mounted) Navigator.pop(context);
+      if (mounted) closePage<void>(context);
     }
   }
 

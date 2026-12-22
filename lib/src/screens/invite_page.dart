@@ -72,7 +72,7 @@ class _InvitePageState extends State<InvitePage> {
       context,
       AppLocalizations.of(context).friendNow(friend.shownName),
     );
-    Navigator.pop(context);
+    closePage<void>(context);
   }
 
   Future<void> _share(Invite invite) async {
@@ -101,10 +101,14 @@ class _InvitePageState extends State<InvitePage> {
       fadeRoute<InviteLink>(const ScanPage()),
     );
     if (link == null || !mounted) return;
-    await Navigator.pushReplacement(
-      context,
-      fadeRoute<void>(AcceptPage(link: link)),
-    );
+    final navigator = Navigator.of(context);
+    final accept = fadeRoute<void>(AcceptPage(link: link));
+    if (ModalRoute.of(context)!.isCurrent) {
+      await navigator.pushReplacement(accept);
+    } else {
+      closePage<void>(context);
+      await navigator.push(accept);
+    }
   }
 
   @override

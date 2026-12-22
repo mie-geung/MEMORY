@@ -71,7 +71,7 @@ class _CutoutPageState extends State<CutoutPage> {
     } on Exception {
       if (!mounted) return;
       showMessage(context, AppLocalizations.of(context).photoFailed);
-      Navigator.pop(context);
+      closePage<Cutout>(context);
     }
   }
 
@@ -180,7 +180,7 @@ class _CutoutPageState extends State<CutoutPage> {
           ? await renderObject(object.image, _view, object.area)
           : await renderCutout(photo, _view, path!);
       final cutout = await library.addCutout(result.png, result.size);
-      if (mounted) Navigator.pop<Cutout>(context, cutout);
+      if (mounted) closePage<Cutout>(context, cutout);
     } on Exception {
       if (!mounted) return;
       setState(() => _saving = false);

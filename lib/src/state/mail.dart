@@ -17,6 +17,7 @@ import '../models/photo_card.dart';
 import '../net/post_office.dart';
 import 'friends.dart';
 import 'library.dart';
+import 'one_at_a_time.dart';
 
 /// 사진을 보내고 받는다. 보낼 것은 먼저 휴대폰에 적어 두고, 될 때까지 다시 보낸다.
 class Mail extends ChangeNotifier {
@@ -61,7 +62,6 @@ class Mail extends ChangeNotifier {
   /// 휴대폰에 적지 못해 멈춘 횟수와 쉬는 때. 다음에 할 시각도 적지 못하므로 여기에만 둔다.
   int _stumbles = 0;
   DateTime? _restUntil;
-  Future<void>? _syncing;
   bool _disposed = false;
 
   /// 마지막으로 보낼 때 막힌 까닭. 사진은 이 휴대폰에서 기다리고, 풀리면 저절로 간다.
@@ -352,9 +352,9 @@ class Mail extends ChangeNotifier {
 
   // 받기
 
-  /// 못 보낸 것을 다시 보내고 우편함을 연다. 여러 번 불러도 한 번에 하나만 돈다.
-  Future<void> sync() =>
-      _syncing ??= _sync().whenComplete(() => _syncing = null);
+  /// 못 보낸 것을 다시 보내고 우편함을 연다. 받는 도중에 부르면 끝난 뒤 한 번 더 받는다.
+  Future<void> sync() => _syncing();
+  late final _syncing = OneAtATime(_sync);
 
   Future<void> _sync() async {
     if (!_friends.ready) return;
