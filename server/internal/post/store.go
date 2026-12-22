@@ -346,6 +346,9 @@ func (s *Server) Sweep(ctx context.Context) error {
 	if err := s.removeOrphans(ctx, now.Add(-unusedBlobAge)); err != nil {
 		return err
 	}
+	if err := s.forgetDeleted(); err != nil {
+		return err
+	}
 	if free, err := s.diskFree(); err == nil && free < minDiskFree {
 		s.log.Error("disk is almost full: new uploads are refused")
 	}

@@ -1317,3 +1317,175 @@ func TestHalfBackupIsRemoved(t *testing.T) {
 		t.Error("the half backup was kept")
 	}
 }
+
+// 받는 사람이 오래 앱을 열지 않아도 한 친구가 우편함을 끝없이 채우지 못한다.
+func TestInboxIsBounded(t *testing.T) {
+	o := open(t)
+	a, b := o.friends()
+	c := o.phone()
+	a.befriend(c)
+	if _, err := o.server.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO messages (kind, mid, sender, recipient, sealed, created_at)
+		SELECT 'envelope', 'm' || i, ?, ?, x'00', ? FROM n`, maxWaiting-1, a.uid, b.uid, o.now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	result := func(p *phone, to *phone) any {
+		return p.send(newID(), "", to)[to.uid]
+	}
+	if got := result(a, b); got != "sent" {
+		t.Errorf("last one: %v", got)
+	}
+	if got := result(a, b); got != "undelivered" {
+		t.Errorf("one too many: %v", got)
+	}
+	if got := result(a, c); got != "sent" {
+		t.Errorf("another friend: %v", got)
+	}
+	b.want(204, "POST", fmt.Sprintf("/v1/inbox/%v/ack", b.inbox()[0]["id"]), nil)
+	if got := result(a, b); got != "sent" {
+		t.Errorf("after making room: %v", got)
+	}
+}
+
+type stuckNotifier struct{ asked chan struct{} }
+
+func (n stuckNotifier) Notify(ctx context.Context, _, _ string, _ News) error {
+	select {
+	case n.asked <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// Apple이 답하지 않아도 줄에 선 알림을 하나씩 기다리지 않고 꺼진다.
+func TestCloseDoesNotWaitForEveryPush(t *testing.T) {
+	o := open(t)
+	dir := o.server.dir
+	if err := o.server.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stuck := stuckNotifier{make(chan struct{}, 1)}
+	cfg := o.config(dir)
+	cfg.Notifier = stuck
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.server = s
+	a, b := o.friends()
+	b.want(204, "PUT", "/v1/push-token", map[string]string{"platform": "ios", "token": strings.Repeat("ab", 32)})
+	for range 20 {
+		a.send(newID(), "", b)
+	}
+	<-stuck.asked
+	started := time.Now()
+	o.restart()
+	if took := time.Since(started); took > pushGrace+2*time.Second {
+		t.Errorf("closing took %v", took)
+	}
+}
+
+func TestRestoreFromBackup(t *testing.T) {
+	o := open(t)
+	a, b := o.friends()
+	gone, back := o.phone(), o.phone()
+	a.befriend(gone)
+	if err := o.server.Backup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	day := o.now.UTC().Format(time.DateOnly)
+	o.pass(time.Hour)
+	late := o.phone()
+	gone.want(204, "DELETE", "/v1/me", nil)
+	back.want(204, "DELETE", "/v1/me", nil)
+	o.pass(time.Second)
+	back.want(204, "POST", "/v1/devices", back.keyBody())
+	text, err := os.ReadFile(o.server.deletedPath())
+	if err != nil || strings.Contains(string(text), gone.uid) {
+		t.Fatalf("deleted list: %v %s", err, text)
+	}
+
+	for _, bad := range []string{"../memory", "2020-01-01", ""} {
+		if Restore(o.server.dir, bad) == nil {
+			t.Errorf("restored %q", bad)
+		}
+	}
+	if err := Restore(o.server.dir, day); err != nil {
+		t.Fatal(err)
+	}
+	late.want(200, "GET", "/v1/inbox", nil) // 다시 켜기 전에는 그대로다.
+	o.restart()
+	late.refuse(401, "unknown_device", "GET", "/v1/inbox", nil)
+	for _, table := range []string{"devices WHERE uid", "friends WHERE friend"} {
+		if n := o.count("SELECT count(*) FROM "+table+" = ?", gone.uid); n != 0 {
+			t.Errorf("%s: %d rows came back", table, n)
+		}
+	}
+	if o.count("SELECT count(*) FROM friends WHERE uid = ? AND friend = ?", a.uid, b.uid) != 1 {
+		t.Error("friends are gone")
+	}
+	if _, err := os.Stat(filepath.Join(o.server.dir, restoreFile)); !os.IsNotExist(err) {
+		t.Error("would restore again")
+	}
+	// 쓰던 DB도 남고, 다시 켜도 또 바뀌지 않는다.
+	kept, _ := filepath.Glob(filepath.Join(o.server.dir, "backups", "*-before-*.db"))
+	if len(kept) != 1 || checkDB(kept[0]) != nil {
+		t.Errorf("old database: %v", kept)
+	}
+	fresh := o.phone()
+	o.restart()
+	fresh.want(200, "GET", "/v1/inbox", nil)
+
+	// 지운 뒤 같은 이름표로 다시 등록한 것은 남는다.
+	back.want(204, "POST", "/v1/devices", back.keyBody())
+	o.restart()
+	back.want(200, "GET", "/v1/inbox", nil)
+
+	o.pass(deletedAge + time.Hour)
+	if err := o.server.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(o.server.deletedPath()); !os.IsNotExist(err) {
+		t.Error("the deleted list stays forever")
+	}
+}
+
+func TestRestoreRefusesBrokenBackup(t *testing.T) {
+	o := open(t)
+	path := filepath.Join(o.server.dir, "backups", "memory-2026-01-02.db")
+	if err := os.WriteFile(path, []byte("not a database, only text that is long enough"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if Restore(o.server.dir, "2026-01-02") == nil {
+		t.Error("restored a broken file")
+	}
+}
+
+func TestBan(t *testing.T) {
+	o := open(t)
+	bad, b := o.friends()
+	if Ban(o.server.dir, "../x") == nil {
+		t.Error("banned a path")
+	}
+	for range 2 { // 두 번 해도 같다.
+		if err := Ban(o.server.dir, bad.uid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad.refuse(401, "unknown_device", "GET", "/v1/inbox", nil)
+	bad.refuse(429, "too_many", "POST", "/v1/devices", bad.keyBody())
+	if o.count("SELECT count(*) FROM friends WHERE uid = ?1 OR friend = ?1", bad.uid) != 0 {
+		t.Error("still friends")
+	}
+	b.want(200, "GET", "/v1/inbox", nil)
+	o.restart()
+	bad.refuse(429, "too_many", "POST", "/v1/devices", bad.keyBody())
+	if Unban(o.server.dir, b.uid) == nil {
+		t.Error("unbanned someone who was not banned")
+	}
+	if err := Unban(o.server.dir, bad.uid); err != nil {
+		t.Fatal(err)
+	}
+	bad.want(204, "POST", "/v1/devices", bad.keyBody())
+}

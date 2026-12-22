@@ -5,7 +5,7 @@
     go run ./cmd/memoryd     # http://127.0.0.1:8080
     go test -race ./...
 
-맡은 것은 `data/`에 저장해요(`memory.db`, `blobs/`, `backups/`).
+맡은 것은 `data/`에 저장해요(`memory.db`, `blobs/`, `backups/`). `deleted`에는 '모두 지우기'를 한 이름표를 알아볼 수 없게 바꾼 값과 시각이 14일 남고, `banned`에는 막은 이름표가 있어요.
 
 | 환경 변수 | 뜻 | 없으면 |
 |---|---|---|
@@ -19,7 +19,13 @@
 | `MEMORY_APNS_KEY_ID`, `MEMORY_APNS_TEAM_ID` | 그 열쇠의 번호와 팀 번호. 열쇠 파일이 있으면 꼭 필요해요 | |
 | `MEMORY_APNS_TOPIC` | 알림을 받을 앱 | `app.mie.memory` |
 
-DB를 백업으로 되돌리면, 그 사이에 지운 꾸러미의 봉투는 켤 때 저절로 정리돼요.
+## 되돌리기와 막기
+
+    memoryd restore 2026-12-22   # 그날 백업으로 되돌릴 준비. 서버를 다시 켜면 바뀌어요
+    memoryd ban <이름표>          # 신고된 사람의 이름표를 지우고, 다시 등록하지 못하게 막기
+    memoryd unban <이름표>
+
+되돌려도 그 뒤에 '모두 지우기'를 한 사람은 켤 때 다시 지워져요. 그 사이에 지운 꾸러미의 봉투도 저절로 정리돼요. 되돌리기 전의 DB는 `backups/`에 남아요. 자세한 순서는 [docs/RELEASE.md](../docs/RELEASE.md)에 있어요.
 
 ## 신고 열어 보기
 

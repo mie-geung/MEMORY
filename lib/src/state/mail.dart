@@ -66,6 +66,18 @@ class Mail extends ChangeNotifier {
 
   /// 이번에는 다시 받아 보지 않을 우편. 내용이 깨져서 왔거나 새 버전의 것이다.
   final _later = <String>{};
+
+  /// 이 버전이 모르는 것을 친구마다 이만큼만 우편함에 남겨 둔다.
+  static const mostNewer = 50;
+  final _newer = <String, Set<String>>{};
+  bool _toldNewer = false;
+
+  /// 앱을 업데이트해야 볼 수 있는 것이 왔는지. 앱을 켤 때마다 한 번만 참이다.
+  bool takeNewer() {
+    if (_toldNewer || _newer.isEmpty) return false;
+    return _toldNewer = true;
+  }
+
   List<Arrival> _arrived = [];
   Timer? _timer;
   Future<void>? _pumping;
@@ -601,7 +613,15 @@ class Mail extends ChangeNotifier {
       if (from.state != FriendState.friend) return done();
       if (await _repository.hasReceived(uid, mid)) return done();
       const known = CardPackage.formatVersion;
-      if (await _repository.isNewer(uid, mid, known)) return;
+      Future<void> keepNewer() async {
+        final kept = _newer[uid] ??= {};
+        if (kept.length >= mostNewer) return done();
+        kept.add(id);
+        _later.add(id);
+        if (!_toldNewer && !_disposed) notifyListeners();
+      }
+
+      if (await _repository.isNewer(uid, mid, known)) return keepNewer();
       final bool whole;
       try {
         whole = await _open(
@@ -613,8 +633,7 @@ class Mail extends ChangeNotifier {
           arrived,
         );
       } on NewerEnvelope {
-        _later.add(id);
-        return;
+        return keepNewer();
       } on FormatException catch (e) {
         debugPrint('mail refused: ${e.message}');
         return done();

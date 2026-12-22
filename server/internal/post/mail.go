@@ -217,7 +217,7 @@ type envelope struct {
 }
 
 // sendMessages는 받는 사람마다 봉투를 우편함에 넣는다.
-// 전하지 못한 까닭(친구가 아님, 차단)은 구별해서 말하지 않는다.
+// 전하지 못한 까닭(친구가 아님, 차단, 우편함이 가득 참)은 구별해서 말하지 않는다.
 func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, body []byte) (any, error) {
 	var in struct {
 		Mid       string     `json:"mid"`
@@ -258,7 +258,9 @@ func (s *Server) sendMessages(_ http.ResponseWriter, r *http.Request, c caller, 
 			}
 			ok, err := exists(ctx, tx, `friends WHERE uid = ?1 AND friend = ?2
 				AND NOT EXISTS (SELECT 1 FROM blocks
-					WHERE (uid = ?1 AND blocked = ?2) OR (uid = ?2 AND blocked = ?1))`, c.uid, e.To)
+					WHERE (uid = ?1 AND blocked = ?2) OR (uid = ?2 AND blocked = ?1))
+				AND (SELECT count(*) FROM messages
+					WHERE kind = 'envelope' AND sender = ?1 AND recipient = ?2) < ?3`, c.uid, e.To, maxWaiting)
 			if err != nil {
 				return err
 			}

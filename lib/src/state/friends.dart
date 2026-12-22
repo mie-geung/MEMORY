@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:sodium/sodium.dart';
 
+import '../config.dart';
 import '../crypto/identity.dart';
 import '../crypto/intro.dart';
 import '../data/friend_repository.dart';
@@ -149,7 +150,7 @@ class Friends extends ChangeNotifier {
 
   bool get ready => _post != null;
 
-  Uri get server => _post?.server ?? memoryServer;
+  Uri get server => _post?.server ?? Config.serverUri();
 
   List<Friend> get friends => [
     for (final f in _all)

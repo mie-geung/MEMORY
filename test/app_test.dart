@@ -9,6 +9,7 @@ import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/render/side_painter.dart';
 import 'package:memory/src/screens/viewer_page.dart';
 import 'package:memory/src/theme/memory_colors.dart';
+import 'package:memory/src/widgets/card_thumb.dart';
 import 'package:memory/src/widgets/common.dart';
 import 'package:memory/src/widgets/editor_canvas.dart';
 
@@ -500,4 +501,31 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  for (final locale in ['ko', 'en']) {
+    testWidgets('좁은 화면에서 글씨가 두 배여도 꾸미기가 넘치지 않는다 ($locale)', (tester) async {
+      await start(tester, size: const Size(960, 1704));
+      tester.platformDispatcher
+        ..localesTestValue = [Locale(locale)]
+        ..textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester);
+      await tester.tap(find.byType(CardThumb).first);
+      await settle(tester);
+      expect(find.byType(EditorCanvas), findsOneWidget);
+      final (color, text, black, done) = locale == 'ko'
+          ? ('색', '글자', '검정', '완료')
+          : ('Color', 'Text', 'Black', 'Done');
+      await tester.tap(find.bySemanticsLabel(RegExp('^$color, ')));
+      await settle(tester);
+      expect(find.bySemanticsLabel(black), findsOneWidget);
+      await tester.tapAt(const Offset(160, 100));
+      await settle(tester);
+      await tester.tap(find.bySemanticsLabel(text));
+      await settle(tester);
+      await tester.tap(find.text(done).last);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

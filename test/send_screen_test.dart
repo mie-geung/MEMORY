@@ -739,7 +739,7 @@ void main() {
       expect(find.text('알림 받기'), findsNothing, reason: '친구가 없으면 묻지 않는다');
       await tester.runAsync(() => me.knows(minji, '민지'));
       await settle(tester);
-      await shows(tester, find.text('친구가 사진을 보냈어요'));
+      await shows(tester, find.text('친구가 던진 사진이 도착했어요'));
       await tap(tester, '알림 받기');
       expect(find.text('알림 받기'), findsNothing);
       expect(calls, ['start', 'ask']);

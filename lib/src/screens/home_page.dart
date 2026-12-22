@@ -115,22 +115,37 @@ class HomePage extends StatelessWidget {
     final undo = await library.delete(info);
     if (!context.mounted) return mail.finishDelete(info);
     final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-    final bar = messenger.showSnackBar(
-      SnackBar(
-        content: Text(l.deleted),
-        duration: const Duration(seconds: 5),
-        persist: false,
-        action: SnackBarAction(
-          label: l.undo,
-          onPressed: () async {
-            await undo();
-            // 보내다 만 것이면 이어서 보낸다.
-            await mail.wake();
-          },
+    Future<bool> bringBack() async {
+      try {
+        await undo();
+      } on Exception catch (e) {
+        debugPrint('undo failed: ${e.runtimeType}');
+        return false;
+      }
+      // 보내다 만 것이면 이어서 보낸다.
+      await mail.wake();
+      return true;
+    }
+
+    // 되돌리지 못했으면 그렇다고 알리고 다시 누를 수 있게 한다.
+    var text = l.deleted;
+    while (true) {
+      Future<bool>? undone;
+      final bar = messenger.showSnackBar(
+        SnackBar(
+          content: Text(text),
+          duration: const Duration(seconds: 5),
+          persist: false,
+          action: SnackBarAction(
+            label: l.undo,
+            onPressed: () => undone = bringBack(),
+          ),
         ),
-      ),
-    );
-    await bar.closed;
+      );
+      await bar.closed;
+      if (undone == null || await undone!) break;
+      text = l.undoFailed;
+    }
     await mail.finishDelete(info);
   }
 

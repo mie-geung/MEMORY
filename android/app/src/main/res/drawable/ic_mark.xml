@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tool/icon/mark.svg와 같은 그림. 아이콘 가운데 안전한 자리에 들어가게 줄였다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="512"
+        android:pivotY="512"
+        android:scaleX="0.8"
+        android:scaleY="0.8">
+        <group
+            android:pivotX="512"
+            android:pivotY="502"
+            android:rotation="12">
+            <path
+                android:fillColor="#6F8FAF"
+                android:pathData="M366,202h292a84,84 0,0 1,84 84v432a84,84 0,0 1,-84 84h-292a84,84 0,0 1,-84 -84v-432a84,84 0,0 1,84 -84z" />
+        </group>
+        <group
+            android:pivotX="512"
+            android:pivotY="512"
+            android:rotation="-6">
+            <path
+                android:fillColor="#111111"
+                android:pathData="M366,212h292a84,84 0,0 1,84 84v432a84,84 0,0 1,-84 84h-292a84,84 0,0 1,-84 -84v-432a84,84 0,0 1,84 -84z" />
+            <path
+                android:pathData="M392,622C400,540 408,470 424,430C440,392 470,400 474,440C478,490 474,560 476,606C484,520 500,440 530,416C556,398 574,420 574,460C574,520 566,560 580,596C592,626 622,618 644,582"
+                android:strokeWidth="36"
+                android:strokeColor="#FFFFFF"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+        </group>
+    </group>
+</vector>

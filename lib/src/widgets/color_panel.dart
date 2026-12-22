@@ -1,9 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../theme/memory_colors.dart';
 
 /// 앱을 켠 동안 직접 만든 색. 최근 것이 앞.
 final _recent = <Color>[];
+
+/// 화면 읽기가 읽는 색 이름.
+String colorName(AppLocalizations l, Color color) =>
+    switch (MemoryColors.pens.indexOf(color)) {
+      0 => l.colorBlack,
+      1 => l.colorWhite,
+      2 => l.colorGray,
+      3 => l.colorRed,
+      4 => l.colorOrange,
+      5 => l.colorGreen,
+      6 => l.colorBlue,
+      7 => l.colorPurple,
+      _ => l.colorCustom,
+    };
 
 /// 자주 쓰는 8색, 채도·밝기 판, 색상 띠, 최근 쓴 색.
 Future<void> showColorPanel(
@@ -56,15 +71,20 @@ class _ColorPanelState extends State<_ColorPanel> {
         Expanded(
           child: i >= colors.length
               ? const SizedBox()
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _pick(colors[i]),
-                  child: SizedBox(
-                    height: 44,
-                    child: Center(
-                      child: _Dot(
-                        colors[i],
-                        selected: _hsv.toColor() == colors[i],
+              : Semantics(
+                  button: true,
+                  label: colorName(AppLocalizations.of(context), colors[i]),
+                  selected: _hsv.toColor() == colors[i],
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _pick(colors[i]),
+                    child: SizedBox(
+                      height: 44,
+                      child: Center(
+                        child: _Dot(
+                          colors[i],
+                          selected: _hsv.toColor() == colors[i],
+                        ),
                       ),
                     ),
                   ),

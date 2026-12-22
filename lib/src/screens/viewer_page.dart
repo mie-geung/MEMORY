@@ -440,10 +440,11 @@ class _CardViewState extends State<CardView> with TickerProviderStateMixin {
     final side = _side;
     if (!_seen.add(side) && !again) return;
     _dropSnapshots();
-    final plan = ReplayPlan(_shown.items(side));
-    if (plan.duration == Duration.zero || _reduceMotion) {
-      return _finishReplay();
-    }
+    // '동작 줄이기'를 켰으면 저절로 재생하지 않고, 눌렀을 때만 하나씩 나타난다.
+    if (_reduceMotion && !again) return _finishReplay();
+    final items = _shown.items(side);
+    final plan = _reduceMotion ? ReplayPlan.still(items) : ReplayPlan(items);
+    if (plan.duration == Duration.zero) return _finishReplay();
     setState(() => _plan = plan);
     _replay
       ..duration = plan.duration
