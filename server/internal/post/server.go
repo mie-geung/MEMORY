@@ -46,6 +46,8 @@ const (
 	// 신고한 꾸러미는 누구 것인지 적지 않아 200MB에 세지 못한다. 대신 하루 양을 막는다.
 	reportBytesPerDay = 3 * maxBlob
 	uploadsAtOnce     = 5
+	// 아주 작은 것을 끝없이 맡겨 DB를 채우지 못하게 개수도 막는다.
+	maxBlobs = 500
 
 	registersPerHour  = 10
 	requestsPerMinute = 600

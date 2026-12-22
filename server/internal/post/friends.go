@@ -36,6 +36,9 @@ func (s *Server) createInvite(_ http.ResponseWriter, r *http.Request, c caller, 
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkDisk(); err != nil {
+		return nil, err
+	}
 	ctx := r.Context()
 	out := created{ID: newID(), ExpiresAt: s.now().Add(inviteAge).Unix()}
 	return out, s.txAs(ctx, c, func(tx *sql.Tx) error {
@@ -103,6 +106,9 @@ func (s *Server) acceptInvite(_ http.ResponseWriter, r *http.Request, c caller, 
 	}
 	sealed, err := readSealed(body, maxIntro)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkDisk(); err != nil {
 		return nil, err
 	}
 	ctx := r.Context()

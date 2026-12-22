@@ -715,6 +715,16 @@ func TestBlobRules(t *testing.T) {
 	}
 	a.refuse(507, "storage_full", "POST", "/v1/blobs", big)
 	b.want(200, "POST", "/v1/blobs", big)
+	// 작은 것을 많이 맡기는 것도 막는다.
+	c := o.phone()
+	small := blobInfo{Size: 1, SHA256: hashOf(nil)}
+	for i := range maxBlobs {
+		if i%500 == 0 {
+			o.pass(time.Minute)
+		}
+		c.want(200, "POST", "/v1/blobs", small)
+	}
+	c.refuse(507, "storage_full", "POST", "/v1/blobs", small)
 	o.mu.Lock()
 	o.free = 0.19
 	o.mu.Unlock()
@@ -722,6 +732,52 @@ func TestBlobRules(t *testing.T) {
 	if !strings.Contains(o.logged(), "disk is almost full") {
 		t.Error("a full disk is not in the log")
 	}
+}
+
+// 디스크가 거의 차면 새로 맡지 않는다. 자리를 비우는 일은 계속 된다.
+func TestAlmostFullDisk(t *testing.T) {
+	o := open(t)
+	a, b := o.friends()
+	c := o.phone()
+	mid, blob, id := newID(), a.upload(parcel(10)), a.invite()
+	again := map[string]any{"mid": mid, "blob": blob, "envelopes": []envelope{{b.uid, []byte("x")}}}
+	a.want(200, "POST", "/v1/messages", again)
+	other := a.upload(parcel(10))
+	o.mu.Lock()
+	o.free = 0.01
+	o.mu.Unlock()
+	x := sealedBody{[]byte("x")}
+	a.refuse(503, "server_full", "POST", "/v1/messages", map[string]any{"mid": newID(), "envelopes": []envelope{{b.uid, []byte("x")}}})
+	a.refuse(503, "server_full", "POST", "/v1/links", blobRef{other})
+	c.refuse(503, "server_full", "POST", "/v1/blobs", blobInfo{Size: 1, SHA256: hashOf(nil)})
+	c.refuse(503, "server_full", "POST", "/v1/invites", x)
+	c.refuse(503, "server_full", "POST", "/v1/invites/"+id+"/accept", x)
+	c.refuse(503, "server_full", "POST", "/v1/reports", x)
+	// 답을 못 받아 다시 보낸 것은 새로 쌓이지 않는다.
+	a.want(200, "POST", "/v1/messages", again)
+	b.want(204, "POST", "/v1/inbox/"+b.inbox()[0]["id"].(string)+"/ack", nil)
+	if o.files() != 1 {
+		t.Error("the parcel was kept after everyone got it")
+	}
+	a.want(204, "DELETE", "/v1/friends/"+b.uid, nil)
+}
+
+func TestFilesArePrivate(t *testing.T) {
+	o := open(t)
+	path := filepath.Join(o.server.dir, "memory.db")
+	check := func() {
+		t.Helper()
+		for _, p := range []string{path, path + "-wal", path + "-shm"} {
+			if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+				t.Errorf("%s is not private: %v", filepath.Base(p), err)
+			}
+		}
+	}
+	check()
+	os.Chmod(path, 0o644) // 전에 만든 파일
+	o.restart()
+	o.phone()
+	check()
 }
 
 func TestLinks(t *testing.T) {
@@ -733,6 +789,9 @@ func TestLinks(t *testing.T) {
 	a.refuse(400, "bad_request", "POST", "/v1/links", blobRef{"x"})
 	id := a.want(200, "POST", "/v1/links", blobRef{blob})["id"].(string)
 	get := "/v1/links/" + id + "/blob"
+	if w := o.do(b.request("HEAD", get, nil)); w.Code != 400 {
+		t.Errorf("HEAD: %d", w.Code) // 횟수를 쓰면 아래에서 50번을 다 받지 못한다.
+	}
 	for range maxDownloads {
 		r := b.request("GET", get, nil)
 		r.Header.Set("Range", "bytes=0-1")

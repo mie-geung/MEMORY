@@ -144,12 +144,18 @@ type mailbox struct {
 			SHA256 []byte
 		}
 	}
+	More bool
 }
 
 // 올리고 보내는 도중 강제로 끄기를 되풀이한다.
 // "보냈다"고 답한 것은 모두 온전히 도착하고, DB와 파일은 언제나 맞아야 한다.
 func TestKilledWhileUploading(t *testing.T) {
 	dir := t.TempDir()
+	var st syscall.Statfs_t
+	must(t, syscall.Statfs(dir, &st))
+	if float64(st.Bavail)/float64(st.Blocks) < 0.2 {
+		t.Skip("this disk is almost full, so the server refuses uploads")
+	}
 	receiver := newPhone()
 	kept, cut := 0, 0
 	for round := range 10 {
@@ -166,6 +172,8 @@ func TestKilledWhileUploading(t *testing.T) {
 
 		var mu sync.Mutex
 		sent := map[string][32]byte{} // 서버가 "보냈다"고 답한 것
+		first := make(chan struct{})  // 첫 편지가 도착한 뒤에 끈다. 느린 디스크에서도 빈 시험이 되지 않는다.
+		var once sync.Once
 		var wg sync.WaitGroup
 		for range 4 {
 			wg.Go(func() {
@@ -190,10 +198,16 @@ func TestKilledWhileUploading(t *testing.T) {
 					}
 					sent[mid] = hash
 					mu.Unlock()
+					once.Do(func() { close(first) })
 				}
 			})
 		}
-		time.Sleep(time.Duration(30+mrand.IntN(250)) * time.Millisecond)
+		select {
+		case <-first:
+		case <-time.After(time.Minute):
+			t.Error("no letter arrived in a minute")
+		}
+		time.Sleep(time.Duration(mrand.IntN(250)) * time.Millisecond)
 		must(t, s.cmd.Process.Kill())
 		s.cmd.Wait()
 		wg.Wait()
@@ -201,7 +215,14 @@ func TestKilledWhileUploading(t *testing.T) {
 		s = start(t, dir)
 		checkFiles(t, dir)
 		var box mailbox
-		must(t, receiver.call(s, "GET", "/v1/inbox", nil, &box))
+		for more, after := true, "0"; more; {
+			var page mailbox
+			must(t, receiver.call(s, "GET", "/v1/inbox?after="+after, nil, &page))
+			box.Items = append(box.Items, page.Items...)
+			if more = page.More && len(page.Items) > 0; more {
+				after = page.Items[len(page.Items)-1].ID
+			}
+		}
 		for _, m := range box.Items {
 			if m.Blob == nil {
 				t.Fatal("mail without a parcel")
