@@ -15,6 +15,7 @@ import 'package:memory/src/models/photo_card.dart';
 import 'package:memory/src/net/post_office.dart';
 import 'package:memory/src/state/mail.dart';
 import 'package:sodium/sodium.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show DatabaseException;
 
 import 'phones.dart';
 
@@ -442,6 +443,58 @@ Future<void> main() async {
     b.wire.refuse = {};
     await b.mail.sync();
     expect(b.names.toSet(), {'민지', '다'});
+  });
+
+  for (final before in ['처음 만난', '끊었던']) {
+    test('$before 친구의 수락을 못 끝냈으면, 먼저 온 사진을 치우지 않고 기다린다', () async {
+      final a = await newPhone('민지'), b = await newPhone('나');
+      if (before == '끊었던') {
+        await befriend(a, b);
+        await b.friends.unfriend(b.friend(a));
+        await a.friends.unfriend(a.friend(b));
+      }
+      final invitation = await b.friends.read(await a.invite());
+      // 서버에서는 친구가 됐지만 답을 받지 못했다.
+      b.wire.loseAnswerOf = '/accept';
+      await expectLater(
+        b.friends.accept(invitation),
+        refused(PostError.offline),
+      );
+      b.wire.loseAnswerOf = null;
+      await a.friends.sync();
+      final info = await a.throwTo([b]);
+      expect(a.states(info), {b.uid: DeliveryState.sent});
+
+      b.wire.refuse = {'/accept': Mail.serverFull};
+      await b.mail.sync();
+      expect(b.received, isEmpty);
+      expect(b.wire.sent.where((s) => s.endsWith('/ack')), isEmpty);
+      b.wire.refuse = {};
+      await b.mail.sync();
+      expect(b.received, hasLength(1));
+      expect(b.names, [a.friends.me!.name]);
+    });
+  }
+
+  test('휴대폰에 적지 못해도 쉬지 않고 되풀이하지 않는다', () async {
+    final (a, b) = await _pair();
+    await a.db.execute('''
+      CREATE TRIGGER full BEFORE UPDATE OF blob ON outbox
+      BEGIN SELECT RAISE(FAIL, 'disk is full'); END''');
+    final info = await a.card();
+    await a.mail.send(info, [a.friend(b)]);
+    await expectLater(a.mail.flush(), throwsA(isA<DatabaseException>()));
+    int tries() => a.wire.sent.where((s) => s == 'POST /v1/blobs').length;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    expect(tries(), 1);
+    // 5초 뒤에 저절로 다시 한다.
+    await Future<void>.delayed(const Duration(milliseconds: 3800));
+    expect(tries(), 2);
+    await a.db.execute('DROP TRIGGER full');
+    await a.mail.wake();
+    expect(a.states(info), {b.uid: DeliveryState.sent});
+    await b.mail.sync();
+    expect(b.received, hasLength(1));
   });
 
   test('30일 동안 못 보내면 그만두고 알린다', () async {

@@ -57,6 +57,10 @@ class Mail extends ChangeNotifier {
   List<CardInfo> _arrived = [];
   Timer? _timer;
   Future<void>? _pumping;
+
+  /// 휴대폰에 적지 못해 멈춘 횟수와 쉬는 때. 다음에 할 시각도 적지 못하므로 여기에만 둔다.
+  int _stumbles = 0;
+  DateTime? _restUntil;
   Future<void>? _syncing;
   bool _disposed = false;
 
@@ -176,7 +180,14 @@ class Mail extends ChangeNotifier {
       if (due.isEmpty) return;
       for (final o in due) {
         _undoable.remove(o.mid);
-        await _deliver(o);
+        try {
+          await _deliver(o);
+          _stumbles = 0;
+          _restUntil = null;
+        } on Object {
+          _restUntil = _now().add(_waitAfter(_stumbles++));
+          rethrow;
+        }
       }
     }
   }
@@ -195,7 +206,9 @@ class Mail extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     if (waiting.isEmpty || _disposed || _pumping != null) return;
-    final wait = waiting.first.nextAt!.difference(_now());
+    var next = waiting.first.nextAt!;
+    if (_restUntil case final rest? when rest.isAfter(next)) next = rest;
+    final wait = next.difference(_now());
     _timer = Timer(
       wait.isNegative ? Duration.zero : wait,
       () => _quietly(pump()),
@@ -231,11 +244,11 @@ class Mail extends ChangeNotifier {
   /// 서버에 그 번호의 자리가 없다. 오래 기다리는 사이 서버가 치웠다.
   static const _gone = 'not_found';
 
-  Future<void> _wait(Outgoing o) => _repository.delay(
-    o.mid,
-    o.tries + 1,
-    _now().add(_waits[o.tries.clamp(0, _waits.length - 1)]),
-  );
+  Future<void> _wait(Outgoing o) =>
+      _repository.delay(o.mid, o.tries + 1, _now().add(_waitAfter(o.tries)));
+
+  static Duration _waitAfter(int tries) =>
+      _waits[tries.clamp(0, _waits.length - 1)];
 
   Future<void> _fail(Outgoing o) async => _settle(o, {
     for (final uid in await _repository.waitingFor(o.mid))
@@ -373,7 +386,12 @@ class Mail extends ChangeNotifier {
       }
 
       final from = _friends.find(uid);
-      if (from == null || from.state != FriendState.friend) return done();
+      if (from == null || from.state == FriendState.ended) {
+        // 치우면 사진이 사라진다. 친구가 된 다음에 열게 우편함에 둔다.
+        if (await _friends.isJoining(uid)) return;
+        return done();
+      }
+      if (from.state != FriendState.friend) return done();
       if (await _repository.hasReceived(uid, mid)) return done();
       final PhotoCard? card;
       try {

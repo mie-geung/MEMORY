@@ -206,6 +206,10 @@ class Friends extends ChangeNotifier {
     await _load();
   }
 
+  /// 수락을 눌렀지만 아직 끝내지 못한 사람인지. 서버에서는 이미 친구일 수 있다.
+  Future<bool> isJoining(String uid) async =>
+      (await _repository.accepts()).any((a) => a.owner == uid);
+
   /// 못 끝낸 수락을 다시 보내고 우편함을 확인한다. 여러 번 불러도 한 번에 하나만 돈다.
   /// 친구가 보낸 봉투는 열지 않고 돌려준다. '받았음'을 보내기 전까지 서버에 남는다.
   Future<List<Map<String, dynamic>>> sync() =>

@@ -743,10 +743,12 @@ func TestAlmostFullDisk(t *testing.T) {
 	again := map[string]any{"mid": mid, "blob": blob, "envelopes": []envelope{{b.uid, []byte("x")}}}
 	a.want(200, "POST", "/v1/messages", again)
 	other := a.upload(parcel(10))
+	x := sealedBody{[]byte("x")}
+	d, taken := o.phone(), a.invite()
+	d.want(204, "POST", "/v1/invites/"+taken+"/accept", x)
 	o.mu.Lock()
 	o.free = 0.01
 	o.mu.Unlock()
-	x := sealedBody{[]byte("x")}
 	a.refuse(503, "server_full", "POST", "/v1/messages", map[string]any{"mid": newID(), "envelopes": []envelope{{b.uid, []byte("x")}}})
 	a.refuse(503, "server_full", "POST", "/v1/links", blobRef{other})
 	c.refuse(503, "server_full", "POST", "/v1/blobs", blobInfo{Size: 1, SHA256: hashOf(nil)})
@@ -755,6 +757,7 @@ func TestAlmostFullDisk(t *testing.T) {
 	c.refuse(503, "server_full", "POST", "/v1/reports", x)
 	// 답을 못 받아 다시 보낸 것은 새로 쌓이지 않는다.
 	a.want(200, "POST", "/v1/messages", again)
+	d.want(204, "POST", "/v1/invites/"+taken+"/accept", x)
 	b.want(204, "POST", "/v1/inbox/"+b.inbox()[0]["id"].(string)+"/ack", nil)
 	if o.files() != 1 {
 		t.Error("the parcel was kept after everyone got it")
