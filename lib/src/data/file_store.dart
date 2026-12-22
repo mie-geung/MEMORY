@@ -23,7 +23,8 @@ class FileStore {
   }
 
   /// 받은 기록에 ../ 같은 이름이 있어도 이 폴더 밖은 건드리지 않는다.
-  File file(String name) => p.basename(name) == name
+  File file(String name) =>
+      p.basename(name) == name && !const {'', '.', '..'}.contains(name)
       ? File(p.join(root.path, name))
       : throw FormatException('Not a file name', name);
 
@@ -61,11 +62,11 @@ class FileStore {
   }
 
   Future<void> _writeJpeg(String name, ui.Image image, int quality) async {
-    await _writeSafely(name, await encodeJpeg(image, quality));
+    await write(name, await encodeJpeg(image, quality));
   }
 
   /// 다 쓴 뒤에 이름을 붙인다. 도중에 꺼져도 반쪽짜리 파일이 남지 않는다.
-  Future<void> _writeSafely(String name, Uint8List bytes) async {
+  Future<void> write(String name, Uint8List bytes) async {
     final temp = file('$name.tmp');
     await temp.writeAsBytes(bytes, flush: true);
     await temp.rename(file(name).path);
@@ -73,7 +74,7 @@ class FileStore {
 
   Future<String> writeCutout(Uint8List png, String id) async {
     final name = 'cutout_$id.png';
-    await _writeSafely(name, png);
+    await write(name, png);
     return name;
   }
 
@@ -81,10 +82,12 @@ class FileStore {
   /// 꾸민 내용은 없지만 사진은 정리되지 않고 남는다.
   Future<List<PhotoCard>> leftoverCards() async => [
     await for (final entry in root.list())
-      if (RegExp(r'^photo_(\d{16})\.jpg$').firstMatch(p.basename(entry.path))
+      if (RegExp(r'^photo_(r?\d{16})\.jpg$').firstMatch(p.basename(entry.path))
           case final match?)
-        // id는 만든 시각이다.
-        if (DateTime.fromMicrosecondsSinceEpoch(int.parse(match[1]!))
+        // id는 만들거나 받은 시각이다.
+        if (DateTime.fromMicrosecondsSinceEpoch(
+              int.parse(match[1]!.replaceFirst('r', '')),
+            )
             case final made)
           PhotoCard(
             id: match[1]!,
@@ -94,18 +97,29 @@ class FileStore {
           ),
   ];
 
-  /// 어떤 카드도 쓰지 않는 사진과 미리보기를 지운다. 앱을 켤 때만 부른다.
-  Future<void> removeUnused(List<CardInfo> cards) async {
+  /// 받은 사진에 붙이는 이름. 0번은 사진, 나머지는 오려 붙인 사진이다.
+  static String receivedName(String id, int number) =>
+      number == 0 ? 'photo_$id.jpg' : 'got_${id}_$number.png';
+
+  /// 어떤 카드도 쓰지 않는 사진과 미리보기, 다 보낸 꾸러미를 지운다.
+  /// 앱을 켤 때만 부른다. [outgoing]은 아직 보내야 하는 꾸러미.
+  Future<void> removeUnused(
+    List<CardInfo> cards, {
+    Set<String> outgoing = const {},
+  }) async {
+    final ids = {for (final c in cards) c.id};
     final used = {
       for (final c in cards) ...[c.photo, c.previewFile],
+      ...outgoing,
+    };
+    bool unused(String name) => switch (name.split('_')) {
+      ['got', final id, _] => !ids.contains(id),
+      ['photo' || 'preview' || 'send', ...] => !used.contains(name),
+      _ => false,
     };
     await for (final entry in root.list()) {
       final name = p.basename(entry.path);
-      if (entry is File &&
-          !used.contains(name) &&
-          (name.startsWith('photo_') ||
-              name.startsWith('preview_') ||
-              name.endsWith('.tmp'))) {
+      if (entry is File && (unused(name) || name.endsWith('.tmp'))) {
         await entry.delete();
       }
     }

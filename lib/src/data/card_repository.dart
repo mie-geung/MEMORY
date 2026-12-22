@@ -3,6 +3,10 @@ import 'dart:ui' show Size;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/photo_card.dart';
+import 'mail_repository.dart';
+
+/// 지운 카드와 보낸 기록. 표 이름마다 지우기 전의 줄이 있다.
+typedef DeletedCard = Map<String, List<Map<String, Object?>>>;
 
 /// 카드와 오린 사진의 기록.
 class CardRepository {
@@ -13,8 +17,16 @@ class CardRepository {
   Future<List<CardInfo>> cards() async => [
     for (final row in await _db.query(
       'cards',
-      columns: ['id', 'photo', 'created_at', 'updated_at', 'is_draft'],
-      orderBy: 'created_at DESC',
+      columns: [
+        'id',
+        'photo',
+        'created_at',
+        'updated_at',
+        'is_draft',
+        'peer',
+        'seen_at',
+      ],
+      orderBy: 'created_at DESC, id DESC',
     ))
       CardInfo.fromRow(row),
   ];
@@ -37,19 +49,60 @@ class CardRepository {
   );
 
   /// 지우고, 되돌릴 때 쓸 기록을 돌려준다. 읽을 수 없는 카드도 그대로 돌아오게
-  /// 풀어 보지 않은 원래 값을 준다. 이미 없으면 null.
-  Future<Map<String, Object?>?> delete(String id) =>
-      _db.transaction((txn) async {
-        final rows = await txn.query('cards', where: 'id = ?', whereArgs: [id]);
-        await txn.delete('cards', where: 'id = ?', whereArgs: [id]);
-        return rows.isEmpty ? null : rows.single;
-      });
+  /// 풀어 보지 않은 원래 값을 준다. 아직 보내지 않은 것도 함께 멈춘다.
+  Future<DeletedCard> delete(String id) => _db.transaction((txn) async {
+    final deleted = <String, List<Map<String, Object?>>>{};
+    for (final (table, column) in const [
+      ('cards', 'id'),
+      ('outbox', 'card_id'),
+      ('deliveries', 'card_id'),
+    ]) {
+      deleted[table] = await txn.query(
+        table,
+        where: '$column = ?',
+        whereArgs: [id],
+      );
+      await txn.delete(table, where: '$column = ?', whereArgs: [id]);
+    }
+    return deleted;
+  });
 
-  Future<void> restore(Map<String, Object?> deleted) => _db.insert(
+  Future<void> restore(DeletedCard deleted) => _db.transaction((txn) async {
+    for (final MapEntry(key: table, value: rows) in deleted.entries) {
+      for (final row in rows) {
+        await txn.insert(
+          table,
+          row,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    }
+  });
+
+  Future<void> setSeen(String id, DateTime at) => _db.update(
     'cards',
-    deleted,
-    conflictAlgorithm: ConflictAlgorithm.replace,
+    {'seen_at': at.millisecondsSinceEpoch},
+    where: 'id = ? AND seen_at IS NULL',
+    whereArgs: [id],
   );
+
+  /// 카드마다 누구에게 보냈는지. 먼저 보낸 사람부터.
+  Future<Map<String, List<Delivery>>> deliveries() async {
+    final all = <String, List<Delivery>>{};
+    for (final r in await _db.query('deliveries', orderBy: 'rowid')) {
+      (all[r['card_id']! as String] ??= []).add((
+        uid: r['uid']! as String,
+        state: DeliveryState.values.byName(r['state']! as String),
+      ));
+    }
+    return all;
+  }
+
+  /// 아직 보낼 것이 남은 꾸러미 파일.
+  Future<Set<String>> outgoingFiles() async => {
+    for (final r in await _db.query('outbox', columns: ['mid']))
+      Outgoing.fileOf(r['mid']! as String),
+  };
 
   Future<List<Cutout>> cutouts() async => [
     for (final r in await _db.query('cutouts', orderBy: 'added_at DESC'))

@@ -20,6 +20,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:sodium/sodium.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:memory/src/data/mail_repository.dart';
+import 'package:memory/src/state/mail.dart';
+
 import 'support.dart';
 
 void main() {
@@ -103,7 +106,12 @@ void main() {
     tester.platformDispatcher.localesTestValue = [locale];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(
-      MemoryApp(library: library, friends: friends, links: links.stream),
+      MemoryApp(
+        library: library,
+        friends: friends,
+        mail: Mail(library, friends, MailRepository(db)),
+        links: links.stream,
+      ),
     );
     await settle(tester);
   }

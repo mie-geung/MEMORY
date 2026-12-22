@@ -23,6 +23,7 @@ import 'cutout_page.dart';
 import 'viewer_page.dart' show PhotoShade;
 
 /// 꾸미기. 앞면과 뒷면 모두 아무 데나 쓴다. 바뀔 때마다 저절로 저장한다.
+/// 쓰던 카드를 '완료'로 닫으면 true를 돌려준다.
 class EditorPage extends StatefulWidget {
   const EditorPage({super.key, required this.card, this.side = CardSide.front});
 
@@ -113,7 +114,9 @@ class _EditorPageState extends State<EditorPage>
     // 저장하는 동안 또 눌러도 한 번만 닫는다.
     if (_closing) return;
     _closing = true;
-    if (finish && _c.card.isDraft) _c.finish();
+    // 처음으로 다 꾸몄다. 보낼 차례다.
+    final finished = finish && _c.card.isDraft;
+    if (finished) _c.finish();
     final saved = await _save();
     if (!mounted) return;
     if (!saved) {
@@ -126,7 +129,7 @@ class _EditorPageState extends State<EditorPage>
     if (!identical(_c.card, widget.card)) {
       unawaited(_library.writePreview(_c.card, _assets));
     }
-    Navigator.pop(context);
+    Navigator.pop(context, finished);
   }
 
   /// 저장 공간이 없어 저장이 안 될 때도 화면에 갇히지 않게 묻는다.

@@ -308,7 +308,11 @@ void main() {
         );
       });
       await tester.pumpWidget(
-        MemoryApp(library: library, friends: library.friends),
+        MemoryApp(
+          library: library,
+          friends: library.friends,
+          mail: library.mail,
+        ),
       );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
@@ -360,7 +364,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.text('닫기'));
       await settle(tester);
-      expect(find.text('사진'), findsOneWidget);
+      expect(find.text('내 사진'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -428,7 +432,11 @@ void main() {
         );
       });
       await tester.pumpWidget(
-        MemoryApp(library: library, friends: library.friends),
+        MemoryApp(
+          library: library,
+          friends: library.friends,
+          mail: library.mail,
+        ),
       );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
@@ -469,7 +477,11 @@ void main() {
         );
       });
       await tester.pumpWidget(
-        MemoryApp(library: library, friends: library.friends),
+        MemoryApp(
+          library: library,
+          friends: library.friends,
+          mail: library.mail,
+        ),
       );
       await tester.pump();
       await tester.tapAt(const Offset(196, 400));
@@ -548,7 +560,11 @@ void main() {
           }
         });
         await tester.pumpWidget(
-          MemoryApp(library: library, friends: library.friends),
+          MemoryApp(
+            library: library,
+            friends: library.friends,
+            mail: library.mail,
+          ),
         );
         await settle(tester);
         final strip = tester.getRect(find.byType(FilmStrip));
@@ -599,7 +615,9 @@ void main() {
     test('읽을 수 없는 카드를 지워도 되돌릴 수 있다', () async {
       final repository = await emptyRepository();
       final broken = _card(const []).toRow()..['front'] = '깨진 기록';
-      await repository.restore(broken);
+      await repository.restore({
+        'cards': [broken],
+      });
       final broke = Library(repository, library.files);
       await File('${dir.path}/photo_a.jpg').writeAsBytes([1]);
       await broke.load();
@@ -607,7 +625,7 @@ void main() {
       expect(broke.cards, isEmpty);
       await undo();
       expect(broke.cards.single.id, 'a');
-      expect(await repository.delete('a'), broken);
+      expect((await repository.delete('a'))['cards'], [broken]);
     });
 
     test('기록 파일이 없어져도 남은 사진은 정리하지 않고 카드로 돌아온다', () async {

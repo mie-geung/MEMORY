@@ -1,0 +1,321 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' show Offset;
+
+import 'package:characters/characters.dart';
+import 'package:sodium/sodium.dart';
+
+import '../models/photo_card.dart';
+import 'envelope.dart';
+
+/// 꾸러미가 정해 둔 크기를 넘는다. 보내기 전에 알려 준다.
+class TooBig implements Exception {
+  const TooBig();
+}
+
+/// 카드 한 장을 보낼 수 있게 묶은 것. 압축 파일은 쓰지 않는다.
+///
+/// 목록 길이(4바이트) + 목록(JSON) + 파일들. 파일은 이름 없이 순서로만 가리키고,
+/// 이름은 받는 쪽이 새로 짓는다. 0번이 사진이고 나머지는 오려 붙인 사진이다.
+abstract final class CardPackage {
+  static const formatVersion = 1;
+
+  /// 잠근 뒤의 크기. 서버가 받는 크기와 같다.
+  static const maxSealed = 12 << 20;
+  static const _maxList = 4 << 20;
+  static const _maxDepth = 32;
+  static const _maxSide = 4096;
+  static const _maxPixels = 40000000;
+  static const _maxItems = 500;
+  static const _maxPoints = 20000;
+  static const _maxLetters = 1000;
+
+  static const _chunk = 64 * 1024;
+
+  /// [read]는 파일 이름으로 내용을 읽는다. 없는 오린 사진은 빼고 보낸다.
+  static Future<Uint8List> pack(
+    PhotoCard card,
+    Future<Uint8List?> Function(String file) read,
+  ) async {
+    _checkItems(card.front, card.back);
+    final photo = await read(card.photo);
+    if (photo == null) throw const FormatException('No photo');
+    final files = [photo];
+    final numbers = <String, int?>{};
+    for (final item in [...card.front, ...card.back]) {
+      if (item is! StickerItem || numbers.containsKey(item.file)) continue;
+      final bytes = await read(item.file);
+      numbers[item.file] = bytes == null ? null : files.length;
+      if (bytes != null) files.add(bytes);
+    }
+    _checkImages(files);
+
+    Object? side(List<CardItem> items, Map<String, Object?> meta) {
+      final json =
+          jsonDecode(PhotoCard.encodeSide(items, meta)) as Map<String, dynamic>;
+      json['items'] = [
+        for (final (i, item) in items.indexed)
+          if (item is! StickerItem) ...[
+            // 읽지 못한 스티커는 파일이 어느 것인지 알 수 없어서 빼고 보낸다.
+            if ((json['items'] as List)[i] case final other
+                when other is! Map || other['type'] != 'sticker')
+              other,
+          ] else if (numbers[item.file] case final number?)
+            {
+              ...(json['items'] as List)[i] as Map<String, dynamic>,
+              'file': number,
+            },
+      ];
+      return json;
+    }
+
+    final list = utf8.encode(
+      jsonEncode({
+        'v': formatVersion,
+        'front': side(card.front, card.frontMeta),
+        'back': side(card.back, card.backMeta),
+        'files': [for (final f in files) f.length],
+      }),
+    );
+    if (list.length > _maxList) throw const TooBig();
+    final out = BytesBuilder(copy: false)
+      ..add((ByteData(4)..setUint32(0, list.length)).buffer.asUint8List())
+      ..add(list);
+    files.forEach(out.add);
+    if (out.length > maxSealed) throw const TooBig();
+    return out.takeBytes();
+  }
+
+  /// 받은 꾸러미를 푼다. 조금이라도 이상하면 [FormatException],
+  /// 더 새 버전의 꾸러미면 [NewerEnvelope].
+  /// [nameOf]는 파일 번호에 붙일 새 이름을 준다. 답에는 쓰인 파일만 있다.
+  static ({PhotoCard card, Map<String, Uint8List> files}) unpack(
+    Uint8List bytes, {
+    required String id,
+    required DateTime at,
+    required String from,
+    required String Function(int number) nameOf,
+  }) {
+    if (bytes.length < 4) throw const FormatException('Too short');
+    final length = ByteData.sublistView(bytes).getUint32(0);
+    if (length > _maxList || length > bytes.length - 4) {
+      throw const FormatException('Bad list size');
+    }
+    final list = Uint8List.sublistView(bytes, 4, 4 + length);
+    _checkDepth(list);
+    final json = jsonDecode(utf8.decode(list));
+    if (json case {'v': final int v} when v > formatVersion) {
+      throw const NewerEnvelope();
+    }
+    if (json is! Map<String, dynamic> || json['v'] != formatVersion) {
+      throw const FormatException('Unknown package');
+    }
+    final sizes = json['files'];
+    if (sizes is! List || sizes.isEmpty || sizes.length > _maxItems * 2 + 1) {
+      throw const FormatException('Bad files');
+    }
+    final files = <Uint8List>[];
+    var start = 4 + length;
+    for (final size in sizes) {
+      if (size is! int || size <= 0 || size > bytes.length - start) {
+        throw const FormatException('Bad file size');
+      }
+      files.add(Uint8List.sublistView(bytes, start, start += size));
+    }
+    if (start != bytes.length) throw const FormatException('Extra bytes');
+    if (files.first case [0xFF, 0xD8, ...]) {
+      _checkImages(files, broken: const FormatException('Bad images'));
+    } else {
+      throw const FormatException('Photo is not a JPEG');
+    }
+
+    final used = {nameOf(0): files.first};
+    (List<CardItem>, Map<String, Object?>) side(Object? side) {
+      if (side case {'items': final List<dynamic> items}) {
+        for (final item in items) {
+          if (item is! Map || item['type'] != 'sticker') continue;
+          final number = item['file'];
+          if (number is! int || number < 1 || number >= files.length) {
+            throw const FormatException('Bad sticker file');
+          }
+          used[item['file'] = nameOf(number)] = files[number];
+        }
+        return PhotoCard.readSide(side);
+      }
+      throw const FormatException('Bad side');
+    }
+
+    final (front, frontMeta) = side(json['front']);
+    final (back, backMeta) = side(json['back']);
+    _checkItems(front, back, broken: const FormatException('Too much'));
+    return (
+      card: PhotoCard(
+        id: id,
+        photo: nameOf(0),
+        createdAt: at,
+        updatedAt: at,
+        isDraft: false,
+        from: from,
+        front: front,
+        back: back,
+        frontMeta: frontMeta,
+        backMeta: backMeta,
+      ),
+      files: used,
+    );
+  }
+
+  /// 새 무작위 열쇠로 잠근다.
+  static Future<({Uint8List key, Uint8List sealed})> seal(
+    Sodium sodium,
+    Uint8List package,
+  ) async {
+    final stream = sodium.crypto.secretStream;
+    final key = stream.keygen();
+    try {
+      final sealed = await _collect(
+        stream.pushChunked(
+          messageStream: Stream.value(package),
+          key: key,
+          chunkSize: _chunk,
+        ),
+      );
+      if (sealed.length > maxSealed) throw const TooBig();
+      return (key: key.extractBytes(), sealed: sealed);
+    } finally {
+      key.dispose();
+    }
+  }
+
+  /// 한 바이트라도 바뀌었거나 뒤가 잘렸으면 [FormatException].
+  static Future<Uint8List> open(
+    Sodium sodium,
+    Uint8List sealed,
+    Uint8List key,
+  ) async {
+    // 빈 내용은 오류 없이 빈 것으로 열린다.
+    if (sealed.isEmpty) throw const FormatException('Empty');
+    final secret = sodium.secureCopy(key);
+    try {
+      return await _collect(
+        sodium.crypto.secretStream.pullChunked(
+          cipherStream: Stream.value(sealed),
+          key: secret,
+          chunkSize: _chunk,
+        ),
+      );
+    } on SodiumException {
+      throw const FormatException('Does not open');
+    } on StreamClosedEarlyException {
+      throw const FormatException('Cut short');
+    } on InvalidHeaderException {
+      throw const FormatException('Too short');
+    } finally {
+      secret.dispose();
+    }
+  }
+
+  static Future<Uint8List> _collect(Stream<List<int>> stream) async {
+    final out = BytesBuilder(copy: false);
+    await stream.forEach(out.add);
+    return out.takeBytes();
+  }
+
+  /// 너무 깊은 JSON은 풀다가 앱이 꺼진다. 풀기 전에 괄호 깊이를 센다.
+  static void _checkDepth(Uint8List json) {
+    var depth = 0;
+    var inText = false;
+    for (var i = 0; i < json.length; i++) {
+      switch (json[i]) {
+        case 0x5C when inText: // \
+          i++;
+        case 0x22: // "
+          inText = !inText;
+        case 0x5B || 0x7B when !inText: // [ {
+          if (++depth > _maxDepth) throw const FormatException('Too deep');
+        case 0x5D || 0x7D when !inText: // ] }
+          depth--;
+      }
+    }
+  }
+
+  static void _checkItems(
+    List<CardItem> front,
+    List<CardItem> back, {
+    Exception broken = const TooBig(),
+  }) {
+    var points = 0;
+    bool near(Offset o) => o.dx.abs() <= 10000 && o.dy.abs() <= 10000;
+    bool placed(PlacedItem i) =>
+        near(i.center) &&
+        i.scale > 0 &&
+        i.scale <= 20 &&
+        i.rotation.abs() <= 10000;
+    for (final items in [front, back]) {
+      if (items.length > _maxItems) throw broken;
+      for (final item in items) {
+        final fine = switch (item) {
+          StrokeItem() =>
+            (points += item.points.length) <= _maxPoints &&
+                item.width > 0 &&
+                item.width <= 100 &&
+                item.points.every((p) => near(p.offset)),
+          TextItem() =>
+            item.text.length <= _maxLetters * 8 &&
+                item.text.characters.length <= _maxLetters &&
+                placed(item),
+          StickerItem() =>
+            item.size.width > 0 &&
+                item.size.height > 0 &&
+                item.size.width <= 2000 &&
+                item.size.height <= 2000 &&
+                placed(item),
+          UnknownItem() => true,
+        };
+        if (!fine) throw broken;
+      }
+    }
+  }
+
+  static void _checkImages(
+    List<Uint8List> files, {
+    Exception broken = const TooBig(),
+  }) {
+    var pixels = 0;
+    for (final file in files) {
+      final (w, h) = imageSize(file);
+      pixels += w * h;
+      if (w < 1 || h < 1 || w > _maxSide || h > _maxSide) throw broken;
+      if (pixels > _maxPixels) throw broken;
+    }
+  }
+}
+
+/// 그림을 풀지 않고 머리글에서 크기만 읽는다. JPEG와 PNG가 아니면 [FormatException].
+(int, int) imageSize(Uint8List b) {
+  final data = ByteData.sublistView(b);
+  if (b.length >= 24 &&
+      data.getUint64(0) == 0x89504E470D0A1A0A &&
+      data.getUint32(12) == 0x49484452) {
+    return (data.getUint32(16), data.getUint32(20));
+  }
+  if (b case [0xFF, 0xD8, ...]) {
+    var i = 2;
+    while (i + 9 < b.length && b[i] == 0xFF) {
+      final marker = b[i + 1];
+      if (marker == 0xFF) {
+        i++;
+        continue;
+      }
+      // 크기는 SOF0~15에 있다. 그 사이의 C4, C8, CC는 다른 표다.
+      if (marker >= 0xC0 &&
+          marker <= 0xCF &&
+          !const {0xC4, 0xC8, 0xCC}.contains(marker)) {
+        return (data.getUint16(i + 7), data.getUint16(i + 5));
+      }
+      if (marker == 0xDA) break;
+      i += 2 + data.getUint16(i + 2);
+    }
+  }
+  throw const FormatException('Not a JPEG or PNG');
+}

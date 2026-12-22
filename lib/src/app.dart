@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data/background_time.dart';
 import 'l10n/app_localizations.dart';
 import 'models/friend.dart';
 import 'net/post_office.dart';
@@ -11,6 +12,7 @@ import 'screens/main_page.dart';
 import 'screens/start_page.dart';
 import 'state/friends.dart';
 import 'state/library.dart';
+import 'state/mail.dart';
 import 'theme/memory_colors.dart';
 import 'widgets/common.dart';
 
@@ -19,11 +21,13 @@ class MemoryApp extends StatelessWidget {
     super.key,
     required this.library,
     required this.friends,
+    required this.mail,
     this.links = const Stream.empty(),
   });
 
   final Library library;
   final Friends friends;
+  final Mail mail;
 
   /// 앱을 연 링크. 앱이 꺼져 있을 때 누른 것도 첫 값으로 온다.
   final Stream<Uri> links;
@@ -33,7 +37,10 @@ class MemoryApp extends StatelessWidget {
     library: library,
     child: FriendsScope(
       friends: friends,
-      child: _Shell(home: _Root(links: links)),
+      child: MailScope(
+        mail: mail,
+        child: _Shell(home: _Root(links: links)),
+      ),
     ),
   );
 }
@@ -50,6 +57,7 @@ class _Root extends StatefulWidget {
 
 class _RootState extends State<_Root> with WidgetsBindingObserver {
   late final Friends _friends = FriendsScope.read(context);
+  late final Mail _mail = MailScope.read(context);
   StreamSubscription<Uri>? _links;
 
   /// 이름을 정하기 전에 받은 초대.
@@ -83,14 +91,26 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _sync();
+    if (state == AppLifecycleState.hidden && _friends.ready) _flush();
+  }
+
+  /// 되돌리기를 기다리던 사진을 나가면서 바로 보낸다.
+  Future<void> _flush() async {
+    try {
+      await finishInBackground(_mail.flush);
+    } on Exception catch (e) {
+      debugPrint('flush failed: ${e.runtimeType}');
+    }
   }
 
   Future<void> _sync() async {
     if (!_friends.ready) return;
     try {
-      await _friends.sync();
+      await _mail.sync();
     } on PostError catch (e) {
       debugPrint('sync failed: ${e.code}');
+    } on Exception catch (e) {
+      debugPrint('sync failed: ${e.runtimeType}');
     }
   }
 

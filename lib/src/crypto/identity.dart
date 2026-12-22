@@ -63,6 +63,38 @@ class Identity {
     secretKey: _sign.secretKey,
   );
 
+  /// 내 비밀 열쇠와 [boxPublic]으로 잠근다. 앞에 한 번 쓰는 값이 붙는다.
+  Uint8List lockFor(Uint8List boxPublic, Uint8List message) {
+    final nonce = sodium.randombytes.buf(sodium.crypto.box.nonceBytes);
+    return Uint8List.fromList([
+      ...nonce,
+      ...sodium.crypto.box.easy(
+        message: message,
+        nonce: nonce,
+        publicKey: boxPublic,
+        secretKey: _box.secretKey,
+      ),
+    ]);
+  }
+
+  /// [boxPublic]의 주인이 나에게 잠근 것만 열린다. 아니면 [FormatException].
+  Uint8List unlockFrom(Uint8List boxPublic, Uint8List sealed) {
+    final box = sodium.crypto.box;
+    if (sealed.length < box.nonceBytes + box.macBytes) {
+      throw const FormatException('Too short');
+    }
+    try {
+      return box.openEasy(
+        cipherText: Uint8List.sublistView(sealed, box.nonceBytes),
+        nonce: Uint8List.sublistView(sealed, 0, box.nonceBytes),
+        publicKey: boxPublic,
+        secretKey: _box.secretKey,
+      );
+    } on SodiumException {
+      throw const FormatException('Does not open');
+    }
+  }
+
   /// 비밀 열쇠가 그대로 들어 있다. 보안 저장소에만 넣는다.
   String encode() => jsonEncode({
     'v': 1,
